@@ -1,0 +1,247 @@
+/* MACHTZENTRALE – Weltkarte (Canvas): Hex-Zellen, Grenzen, Truppensteine, Zoomen/Verschieben/Antippen */
+(function () {
+  var M = MZ.MapUI = {};
+  var S = 9;                         // Pixel je Hex-Radius in der Grundebene
+  var HW = Math.sqrt(3) * S, RH = 1.5 * S;
+  var cellReg = {}, centers = {}, cells = [], base = null, baseCtx = null, dirty = true;
+  var view = { x: 0, y: 0, z: 1 }, canvas, ctx, dpr = 1, imgs = {}, highlight = null, onSelect = null;
+  M.sel = null; M.targets = null;
+
+  function cpos(c, r) { return [(c + 0.5 + (r & 1 ? 0.5 : 0)) * HW, r * RH + S]; }
+  M.init = function (cv, selectCb) {
+    canvas = cv; ctx = cv.getContext('2d'); onSelect = selectCb;
+    if (!cells.length) {
+      MZ.MAP.regions.forEach(function (reg) {
+        var sx = 0, sy = 0;
+        reg.cells.forEach(function (k) { var c = Math.floor(k / 1000), r = k % 1000; cellReg[k] = reg.id; cells.push([c, r, reg.id]); var p = cpos(c, r); sx += p[0]; sy += p[1]; });
+        // Ankerpunkt: Zelle, die dem Schwerpunkt am nächsten liegt
+        var mx = sx / reg.cells.length, my = sy / reg.cells.length, best = null, bd = 1e9;
+        reg.cells.forEach(function (k) { var p = cpos(Math.floor(k / 1000), k % 1000); var d = (p[0] - mx) * (p[0] - mx) + (p[1] - my) * (p[1] - my); if (d < bd) { bd = d; best = p; } });
+        centers[reg.id] = best;
+      });
+    }
+    base = document.createElement('canvas');
+    base.width = Math.ceil((MZ.MAP.cols + 1) * HW); base.height = Math.ceil(MZ.MAP.rows * RH + 2 * S);
+    baseCtx = base.getContext('2d');
+    ['map/map_ozean'].forEach(function (k) { var im = new Image(); im.src = MZ.UI.img(k); im.onload = function () { dirty = true; M.draw(); }; imgs[k] = im; });
+    MZ.UNIT_ORDER.filter(function (k) { return ['robo', 'drohne', 'laser'].indexOf(k) < 0; }).forEach(function (k) { var im = new Image(); im.src = MZ.UI.img('units/u_' + MZ.UNITS[k].img); imgs['u_' + k] = im; im.onload = function () { M.draw(); }; });
+    bindInput();
+    M.resize();
+  };
+  M.dirty = function () { dirty = true; };
+  M.resize = function () {
+    if (!canvas) return;
+    var r = canvas.parentNode.getBoundingClientRect();
+    dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.max(10, r.width * dpr); canvas.height = Math.max(10, r.height * dpr);
+    canvas.style.width = r.width + 'px'; canvas.style.height = r.height + 'px';
+    var minZ = Math.max(r.width / base.width, r.height / base.height * 0.8);
+    view.minZ = minZ;
+    if (!view.init) { view.z = minZ * 1.05; view.x = (base.width * view.z - r.width) / 2; view.y = (base.height * view.z - r.height) / 2; view.init = true; }
+    clampView(); M.draw();
+  };
+  function clampView() {
+    var w = canvas.width / dpr, h = canvas.height / dpr;
+    view.z = MZ.clamp(view.z, view.minZ || 0.2, 6);
+    var bw = base.width * view.z, bh = base.height * view.z;
+    view.x = bw <= w ? (bw - w) / 2 : MZ.clamp(view.x, -40, bw - w + 40);
+    view.y = bh <= h ? (bh - h) / 2 : MZ.clamp(view.y, -40, bh - h + 40);
+  }
+  M.focus = function (rid, zoom) {
+    var p = centers[rid]; if (!p) return;
+    var w = canvas.width / dpr, h = canvas.height / dpr;
+    if (zoom) view.z = Math.max(view.z, zoom);
+    view.x = p[0] * view.z - w / 2; view.y = p[1] * view.z - h / 2; clampView(); M.draw();
+  };
+  M.center = function (rid) { return centers[rid]; };
+
+  // Farbe einer Region nach Besitzer
+  function ownerColor(natId) { var p = MZ.playerOfNat(natId); return p ? p.color : MZ.MAP_NAT[natId].color; }
+  function hexPath(c2d, x, y, s) {
+    c2d.beginPath();
+    for (var i = 0; i < 6; i++) { var a = Math.PI / 180 * (60 * i - 30); var px = x + s * Math.cos(a), py = y + s * Math.sin(a); if (i) c2d.lineTo(px, py); else c2d.moveTo(px, py); }
+    c2d.closePath();
+  }
+  function nbs(c, r) {
+    var d = (r & 1) ? [[1, 0], [1, 1], [0, 1], [-1, 0], [0, -1], [1, -1]] : [[1, 0], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1]];
+    return d.map(function (x) { return [(c + x[0] + MZ.MAP.cols) % MZ.MAP.cols, r + x[1]]; });
+  }
+  // Kante i des Hexagons (gleiche Reihenfolge wie nbs): Ecken i-1 … i
+  var EDGE = [[5, 0], [0, 1], [1, 2], [2, 3], [3, 4], [4, 5]];
+  function corner(x, y, i) { var a = Math.PI / 180 * (60 * i - 30); return [x + S * Math.cos(a), y + S * Math.sin(a)]; }
+  function renderBase() {
+    var b = baseCtx, G = MZ.G;
+    b.clearRect(0, 0, base.width, base.height);
+    var oc = imgs['map/map_ozean'];
+    if (oc && oc.complete && oc.naturalWidth) b.drawImage(oc, 0, 0, base.width, base.height);
+    else { b.fillStyle = '#0b1a30'; b.fillRect(0, 0, base.width, base.height); }
+    // Zellen
+    cells.forEach(function (cl) {
+      var p = cpos(cl[0], cl[1]), r = G.regions[cl[2]];
+      hexPath(b, p[0], p[1], S + 0.6);
+      b.fillStyle = ownerColor(r.owner);
+      b.globalAlpha = MZ.playerOfNat(r.owner) ? 0.92 : 0.72;
+      b.fill();
+    });
+    b.globalAlpha = 1;
+    // Unruhe-Schraffur
+    cells.forEach(function (cl) { var r = G.regions[cl[2]]; if (r.unrest > 30) { var p = cpos(cl[0], cl[1]); b.fillStyle = 'rgba(0,0,0,0.25)'; if ((cl[0] + cl[1]) % 2) { hexPath(b, p[0], p[1], S * 0.5); b.fill(); } } });
+    // Grenzen
+    var regLines = [], natLines = [], coast = [];
+    cells.forEach(function (cl) {
+      var p = cpos(cl[0], cl[1]), my = G.regions[cl[2]];
+      nbs(cl[0], cl[1]).forEach(function (nb, i) {
+        if (nb[1] < 0 || nb[1] >= MZ.MAP.rows) return;
+        var o = cellReg[nb[0] * 1000 + nb[1]];
+        var e = EDGE[i], a = corner(p[0], p[1], e[0]), c = corner(p[0], p[1], e[1]);
+        if (o === undefined) coast.push([a, c]);
+        else if (o !== cl[2]) { if (G.regions[o].owner !== my.owner) natLines.push([a, c]); else regLines.push([a, c]); }
+      });
+    });
+    function stroke(lines, col, w) { b.beginPath(); lines.forEach(function (l) { b.moveTo(l[0][0], l[0][1]); b.lineTo(l[1][0], l[1][1]); }); b.strokeStyle = col; b.lineWidth = w; b.stroke(); }
+    stroke(coast, 'rgba(56,198,244,0.55)', 1.2);
+    stroke(regLines, 'rgba(10,18,32,0.55)', 0.8);
+    stroke(natLines, 'rgba(217,164,65,0.95)', 1.6);
+    // Reiche der Spieler: leuchtender Rand in Spielerfarbe
+    G.players.forEach(function (pl) {
+      if (pl.out) return;
+      var lines = [];
+      cells.forEach(function (cl) {
+        if (G.regions[cl[2]].owner !== pl.nat) return;
+        var p = cpos(cl[0], cl[1]);
+        nbs(cl[0], cl[1]).forEach(function (nb, i) {
+          var o = nb[1] < 0 || nb[1] >= MZ.MAP.rows ? undefined : cellReg[nb[0] * 1000 + nb[1]];
+          if (o !== undefined && G.regions[o].owner === pl.nat) return;
+          var e = EDGE[i]; lines.push([corner(p[0], p[1], e[0]), corner(p[0], p[1], e[1])]);
+        });
+      });
+      b.save(); b.shadowColor = pl.color; b.shadowBlur = 6; stroke(lines, pl.color, 2.6); b.restore();
+      stroke(lines, 'rgba(255,255,255,0.8)', 0.7);
+    });
+    dirty = false;
+  }
+
+  M.draw = function () {
+    if (!ctx || !MZ.G) return;
+    if (dirty) renderBase();
+    var w = canvas.width, h = canvas.height;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = '#081221'; ctx.fillRect(0, 0, w, h);
+    ctx.setTransform(dpr * view.z, 0, 0, dpr * view.z, -view.x * dpr, -view.y * dpr);
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(base, 0, 0);
+    var G = MZ.G, p = MZ.curP();
+    // Auswahl und Ziele hervorheben
+    function outlineRegion(rid, col, fill) {
+      var reg = MZ.MAP.regions[rid];
+      reg.cells.forEach(function (k) { var c = Math.floor(k / 1000), r = k % 1000, q = cpos(c, r); hexPath(ctx, q[0], q[1], S); ctx.fillStyle = fill; ctx.fill(); });
+    }
+    if (M.targets) M.targets.forEach(function (t) { outlineRegion(t.id, '#fff', t.attack ? 'rgba(232,71,92,0.45)' : 'rgba(95,208,104,0.4)'); });
+    if (M.sel !== null) outlineRegion(M.sel, '#fff', 'rgba(255,255,255,0.45)');
+    if (M.hoverNat) MZ.G.regions.forEach(function (r) { if (r.owner === M.hoverNat) outlineRegion(r.id, '#fff', 'rgba(255,255,255,0.12)'); });
+    // Truppensteine
+    var z = view.z, rad = MZ.clamp(9 / z, 4.5, 11), fogOn = p && MZ.MODES[p.mode].fog;
+    G.regions.forEach(function (r) {
+      var n = MZ.ucount(r.units); if (!n) return;
+      var c = centers[r.id]; if (!c) return;
+      var visible = !fogOn || r.owner === p.nat || seen(p, r);
+      var best = null, bc = -1; for (var k in r.units) { var d = MZ.UNITS[k]; if (d.cost > bc && !d.orbit) { bc = d.cost; best = k; } }
+      ctx.save();
+      ctx.beginPath(); ctx.arc(c[0], c[1], rad + 1.6, 0, Math.PI * 2); ctx.fillStyle = ownerColor(r.owner); ctx.fill();
+      ctx.beginPath(); ctx.arc(c[0], c[1], rad, 0, Math.PI * 2); ctx.closePath(); ctx.clip();
+      var im = best && imgs['u_' + best];
+      if (visible && im && im.complete && im.naturalWidth) ctx.drawImage(im, c[0] - rad * 1.25, c[1] - rad * 1.25, rad * 2.5, rad * 2.5);
+      else { ctx.fillStyle = '#0e1626'; ctx.fill(); if (visible && (best === 'robo' || best === 'drohne')) { ctx.font = (rad * 1.3) + 'px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(best === 'robo' ? '🤖' : '🛸', c[0], c[1]); ctx.textAlign = 'left'; } }
+      ctx.restore();
+      // Anzahl
+      var txt = visible ? String(n) : '?';
+      ctx.font = 'bold ' + (rad * 0.95) + 'px system-ui, sans-serif';
+      var tw = ctx.measureText(txt).width + rad * 0.5;
+      ctx.fillStyle = 'rgba(8,14,26,0.9)'; ctx.fillRect(c[0] + rad * 0.35, c[1] + rad * 0.2, tw, rad * 1.05);
+      ctx.fillStyle = '#fff'; ctx.textBaseline = 'top'; ctx.fillText(txt, c[0] + rad * 0.6, c[1] + rad * 0.27);
+      if (r.moved && MZ.ucount(r.moved) >= n && r.owner === p.nat) { ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.arc(c[0], c[1], rad, 0, Math.PI * 2); ctx.fill(); }
+    });
+    // Angriffe, die auf den Spieler zulaufen
+    G.pendingAttacks.forEach(function (a) { if (!p || a.target !== p.nat) return; var A = centers[a.from], B = centers[a.to]; if (!A || !B) return; arrow(A, B, '#e8475c'); });
+    // Namen
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    if (z > 1.9) {
+      ctx.font = '600 ' + (11 / z * 1.0) + 'px system-ui, sans-serif';
+      G.regions.forEach(function (r) { var c = centers[r.id]; if (!c) return; label(MZ.regName(r.id), c[0], c[1] - rad - 6 / z, 11 / z); });
+    } else {
+      // Ländernamen an der Hauptstadt (nur lebende Staaten)
+      Object.keys(G.nations).forEach(function (id) {
+        var gn = G.nations[id]; if (!gn.alive) return;
+        var cap = gn.capital, c = centers[cap]; if (!c) return;
+        var fs = MZ.clamp(10 / z, 4, 16) * (MZ.MAP_NAT[id].cells > 200 ? 1.25 : 1);
+        label(MZ.natShort(id), c[0], c[1] - rad - fs * 0.8, fs);
+      });
+    }
+    ctx.textAlign = 'left';
+  };
+  function label(t, x, y, fs) {
+    ctx.font = '600 ' + fs + 'px system-ui, sans-serif';
+    ctx.lineWidth = fs * 0.28; ctx.strokeStyle = 'rgba(6,10,20,0.85)'; ctx.strokeText(t, x, y);
+    ctx.fillStyle = '#eaf6ff'; ctx.fillText(t, x, y);
+  }
+  function arrow(A, B, col) {
+    ctx.strokeStyle = col; ctx.lineWidth = 2.2 / view.z * 1.5; ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(B[0], B[1]); ctx.stroke();
+    var ang = Math.atan2(B[1] - A[1], B[0] - A[0]), L = 7;
+    ctx.beginPath(); ctx.moveTo(B[0], B[1]); ctx.lineTo(B[0] - L * Math.cos(ang - 0.4), B[1] - L * Math.sin(ang - 0.4)); ctx.lineTo(B[0] - L * Math.cos(ang + 0.4), B[1] - L * Math.sin(ang + 0.4)); ctx.closePath(); ctx.fillStyle = col; ctx.fill();
+  }
+  // Sichtbarkeit fremder Truppen (Nebel)
+  function seen(p, r) {
+    if (p.spied[r.owner] && p.spied[r.owner] >= MZ.G.turn) return true;
+    if (MZ.allied(p.nat, r.owner)) return true;
+    var m = MZ.MAP.regions[r.id];
+    return m.adj.concat(m.sea).some(function (o) { return MZ.G.regions[o].owner === p.nat; });
+  }
+  M.seen = seen;
+
+  // ---------- Eingabe ----------
+  function pick(clientX, clientY) {
+    var rect = canvas.getBoundingClientRect();
+    var x = (clientX - rect.left + view.x) / view.z, y = (clientY - rect.top + view.y) / view.z;
+    var r = Math.round((y - S) / RH), best = null, bd = 1e9;
+    for (var rr = r - 1; rr <= r + 1; rr++) {
+      var c0 = Math.round(x / HW - 0.5 - (rr & 1 ? 0.5 : 0));
+      for (var cc = c0 - 1; cc <= c0 + 1; cc++) {
+        var k = cc * 1000 + rr; if (cellReg[k] === undefined) continue;
+        var p = cpos(cc, rr), d = (p[0] - x) * (p[0] - x) + (p[1] - y) * (p[1] - y);
+        if (d < bd) { bd = d; best = cellReg[k]; }
+      }
+    }
+    return bd < S * S * 1.3 ? best : null;
+  }
+  function zoomAt(f, cx, cy) {
+    var rect = canvas.getBoundingClientRect(), px = cx - rect.left, py = cy - rect.top;
+    var wx = (px + view.x) / view.z, wy = (py + view.y) / view.z;
+    view.z *= f; clampView();
+    view.x = wx * view.z - px; view.y = wy * view.z - py; clampView(); M.draw();
+  }
+  M.zoom = function (f) { var r = canvas.getBoundingClientRect(); zoomAt(f, r.left + r.width / 2, r.top + r.height / 2); };
+  function bindInput() {
+    var drag = null, moved = 0, pinch = null;
+    canvas.addEventListener('wheel', function (e) { e.preventDefault(); zoomAt(e.deltaY < 0 ? 1.15 : 1 / 1.15, e.clientX, e.clientY); }, { passive: false });
+    canvas.addEventListener('pointerdown', function (e) { canvas.setPointerCapture(e.pointerId); drag = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, id: e.pointerId }; moved = 0; });
+    canvas.addEventListener('pointermove', function (e) {
+      if (pinch) return;
+      if (!drag || drag.id !== e.pointerId) return;
+      var dx = e.clientX - drag.x, dy = e.clientY - drag.y; moved = Math.max(moved, Math.abs(dx) + Math.abs(dy));
+      if (moved > 4) { view.x = drag.vx - dx; view.y = drag.vy - dy; clampView(); M.draw(); }
+    });
+    canvas.addEventListener('pointerup', function (e) {
+      if (drag && moved <= 6 && !pinch) { var rid = pick(e.clientX, e.clientY); if (onSelect) onSelect(rid); }
+      drag = null;
+    });
+    canvas.addEventListener('pointercancel', function () { drag = null; });
+    // Zwei-Finger-Zoom
+    canvas.addEventListener('touchstart', function (e) { if (e.touches.length === 2) { drag = null; pinch = { d: tdist(e), z: view.z }; } }, { passive: true });
+    canvas.addEventListener('touchmove', function (e) {
+      if (pinch && e.touches.length === 2) { e.preventDefault(); var d = tdist(e), mx = (e.touches[0].clientX + e.touches[1].clientX) / 2, my = (e.touches[0].clientY + e.touches[1].clientY) / 2; zoomAt(pinch.z * d / pinch.d / view.z, mx, my); }
+    }, { passive: false });
+    canvas.addEventListener('touchend', function (e) { if (e.touches.length < 2) setTimeout(function () { pinch = null; }, 50); });
+    window.addEventListener('resize', function () { M.resize(); });
+  }
+  function tdist(e) { var a = e.touches[0], b = e.touches[1]; return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY); }
+})();

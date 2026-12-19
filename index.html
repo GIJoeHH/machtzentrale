@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#081221">
+<title>MACHTZENTRALE</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="style.css?v=1">
+</head>
+<body>
+<div id="app">
+
+  <section id="title" class="screen">
+    <div class="title-bg"></div>
+    <div class="title-inner">
+      <img class="logo" src="img/title/logo.jpg" alt="MACHTZENTRALE">
+      <p class="tagline">Regiere. Intrigiere. Erobere die Welt.</p>
+      <div id="title-btns" class="title-btns"></div>
+    </div>
+    <div class="version">v<span id="ver"></span></div>
+  </section>
+
+  <section id="setup" class="screen">
+    <header class="setup-head"><button class="btn" id="setup-back">← Zurück</button><h1>Neues Spiel</h1><button class="btn primary big" id="setup-start">Spiel starten ▶</button></header>
+    <div id="setup-body" class="setup-body"></div>
+  </section>
+
+  <section id="handover" class="screen"><div class="title-bg dim"></div><div id="handover-body" class="handover-body"></div></section>
+
+  <section id="game" class="screen">
+    <div id="hub-bg" class="hub-bg"></div>
+    <header id="topbar">
+      <div id="tb-date" class="tb-date">Januar 2027</div>
+      <div id="tb-player" class="tb-player"></div>
+      <div id="tb-stats" class="tb-stats"></div>
+      <div id="tb-share" class="tb-share"></div>
+      <button id="btn-menu" class="btn icon" title="Menü">☰</button>
+    </header>
+    <main id="mapwrap">
+      <div class="map-frame"><canvas id="map"></canvas>
+        <div class="map-zoom"><button id="zoom-in" class="btn icon">＋</button><button id="zoom-out" class="btn icon">－</button><button id="zoom-home" class="btn icon" title="Zur Hauptstadt">⌂</button></div>
+      </div>
+      <aside id="side" class="side"></aside>
+    </main>
+    <nav id="dock">
+      <button data-room="innen"><i>🏛️</i><span>Kanzleramt</span></button>
+      <button data-room="kabinett"><i>🪑</i><span>Kabinett</span></button>
+      <button data-room="diplo"><i>🤝</i><span>Diplomatie</span></button>
+      <button data-room="geheim"><i>🕵️</i><span>Geheimdienst</span></button>
+      <button data-room="forschung"><i>🔬</i><span>Forschung</span></button>
+      <button data-room="news"><i>📰</i><span>Nachrichten</span></button>
+      <button data-room="welt"><i>🌍</i><span>Weltlage</span></button>
+      <button id="btn-end" class="end"><i>⏭️</i><span>Monat beenden</span></button>
+    </nav>
+  </section>
+
+  <section id="battle" class="screen">
+    <div class="battle-bg"></div>
+    <div class="battle-wrap">
+      <div class="battle-main"><h2 id="bt-title"></h2><div id="board" class="board"></div></div>
+      <aside class="battle-side">
+        <div id="bt-info"></div>
+        <div class="bt-btns">
+          <button id="bt-sturm" class="btn gold">📣 Sturmangriff</button>
+          <button id="bt-end" class="btn primary">Zug beenden</button>
+          <button id="bt-auto" class="btn">⚡ Automatisch</button>
+          <button id="bt-retreat" class="btn danger">🏳️ Rückzug</button>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <section id="ending" class="screen"><div id="ending-body" class="ending-body"></div></section>
+
+  <div id="modal" class="hidden"></div>
+  <div id="toast" class="toast"></div>
+</div>
+<script src="js/util.js?v=1"></script>
+<script src="js/data.js?v=1"></script>
+<script src="js/map_data.js?v=1"></script>
+<script src="js/engine.js?v=1"></script>
+<script src="js/combat.js?v=1"></script>
+<script src="js/ai.js?v=1"></script>
+<script src="js/events.js?v=1"></script>
+<script src="js/save.js?v=1"></script>
+<script src="js/ui_core.js?v=1"></script>
+<script src="js/ui_map.js?v=1"></script>
+<script src="js/ui_screens.js?v=1"></script>
+<script src="js/ui_game.js?v=1"></script>
+<script src="js/ui_battle.js?v=1"></script>
+<script src="js/paket.js?v=1"></script>
+<script src="js/paket.enc.js?v=1"></script>
+<script src="js/kalender.js?v=1"></script>
+<script src="js/main.js?v=1"></script>
+<script src="js/webapp.js?v=1"></script>
+</body>
+</html>

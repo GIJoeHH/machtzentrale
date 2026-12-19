@@ -1,0 +1,504 @@
+/* MACHTZENTRALE – Spielbildschirm: Lagezentrum, Kartenbedienung, Räume, Ereigniskarten, Zugablauf */
+(function () {
+  var UI = MZ.UI, E = MZ.E, Game = MZ.Game = {};
+  var $ = UI.$, $$ = UI.$$, esc = MZ.esc;
+  var mode = null;   // {kind:'move', from}
+  var mapReady = false;
+
+  function P() { return MZ.curP(); }
+  function junior() { return P().mode === 'junior'; }
+
+  // ---------- Zugablauf ----------
+  Game.resume = function () { Game.beginTurn(true); };
+  Game.beginTurn = function (fresh) {
+    var G = MZ.G;
+    if (G.over) { MZ.Screens.gameOver(); return; }
+    var p = P();
+    var humans = G.players.filter(function (q) { return !q.out; }).length;
+    if (humans > 1) MZ.Screens.handover(p, function () { enterGame(); });
+    else if (p.mode === 'erwachsen' && !MZ.Paket.offen) MZ.Screens.askPin(enterGame, '🔒 Weiterspielen (18+)', MZ.Screens.title);
+    else enterGame();
+  };
+  function enterGame() {
+    UI.closeAllModals();
+    UI.show('game');
+    var p = P();
+    $('#game').className = 'screen active mode-' + p.mode;
+    $('#hub-bg').style.backgroundImage = 'url(' + UI.img('bg/' + (p.mode === 'junior' ? 'hub_junior' : p.mode === 'erwachsen' ? 'hub_adult' : 'hub')) + ')';
+    if (!mapReady) { MZ.MapUI.init($('#map'), onMapClick); mapReady = true; }
+    MZ.MapUI.dirty(); MZ.MapUI.resize();
+    mode = null; MZ.MapUI.sel = null; MZ.MapUI.targets = null;
+    MZ.MapUI.focus(MZ.nat(p.nat).capital, 1.6);
+    Game.refresh();
+    if (MZ.Kal) MZ.Kal.kalenderSync();
+    var news = p.news.filter(function (n) { return n.t >= MZ.G.turn - 1 && !n.seen; });
+    var queue = function () { Game.nextCard(); };
+    if (news.length && MZ.G.turn > 0) Game.report(news, queue); else queue();
+  }
+  Game.reenter = function () { enterGame(); };
+  Game.report = function (news, done) {
+    news.forEach(function (n) { n.seen = true; });
+    var p = P();
+    UI.modal({ title: '📰 Lagebericht ' + MZ.dateStr(MZ.G.turn), cls: 'room', body: roomHead('presse', '') +
+      '<ul class="newslist">' + news.slice(-12).reverse().map(function (n) { return '<li class="' + n.kind + '">' + esc(n.text) + '</li>'; }).join('') + '</ul>' +
+      '<p class="muted">Kasse: ' + MZ.fmt(MZ.nat(p.nat).money) + ' · Einnahmen pro Monat: ' + MZ.fmt(E.income(p.nat) - E.upkeep(p.nat)) + '</p>',
+      buttons: [{ label: 'Verstanden', cls: 'primary' }], onClose: done });
+  };
+  Game.nextCard = function () {
+    var p = P();
+    if (p.out) { MZ.Screens.playerOut(p, Game.afterOut); return; }
+    if (!p.cards.length) { Game.refresh(); Game.tip(); return; }
+    var card = p.cards[0];
+    var done = function (msg, ok) {
+      p.cards.shift();
+      MZ.MapUI.dirty(); MZ.MapUI.draw(); Game.refresh();
+      if (msg) UI.toast(msg, ok === false ? 'bad' : '');
+      setTimeout(Game.nextCard, 150);
+    };
+    if (card.type === 'event') Game.eventCard(p, card, done);
+    else if (card.type === 'battle') Game.battleCard(p, card, done);
+    else if (card.type === 'election') Game.electionCard(p, card, done);
+    else if (card.type === 'proposal') Game.proposalCard(p, card, done);
+    else done();
+  };
+  Game.afterOut = function () {
+    MZ.Save.autosave();
+    if (MZ.G.over) { MZ.Screens.gameOver(); return; }
+    // Wer ausgeschieden ist, hat keinen Zug mehr
+    var r = E.endPlayerTurn();
+    MZ.Save.autosave();
+    if (r === 'over') MZ.Screens.gameOver(); else Game.beginTurn();
+  };
+  Game.endTurn = function () {
+    var p = P();
+    var go = function () {
+      UI.closeAllModals();
+      var r = E.endPlayerTurn();
+      MZ.Save.autosave();
+      if (r === 'over') { MZ.Screens.gameOver(); return; }
+      Game.beginTurn();
+    };
+    if (p.ap > 0) UI.confirm('Monat beenden?', 'Du hast noch ' + p.ap + ' Aktionspunkt' + (p.ap > 1 ? 'e' : '') + ' übrig.', 'Trotzdem beenden', go);
+    else go();
+  };
+
+  // ---------- Karten ----------
+  Game.eventCard = function (p, card, done) {
+    var ev = MZ.EV.byId[card.id], ctx = MZ.EV.ctx(p, card);
+    var txt = MZ.EV.text(p, junior() && ev.tj ? ev.tj : ev.t, ctx);
+    var min = MZ.MINISTERS.filter(function (m) { return m.key === ev.who; })[0];
+    UI.modal({ cls: 'evcard', noClose: true, body:
+      '<div class="ev-img" style="background-image:url(' + UI.img('events/' + ev.img) + ')"><span class="ev-date">' + MZ.dateStr(MZ.G.turn) + '</span></div>' +
+      '<div class="ev-main"><div class="ev-who">' + UI.ministerFace(p, ev.who, ev.mood, 'md') + '<div><small>' + esc(min.ressort) + '</small><b>' + esc(MZ.minName(p, ev.who)) + '</b></div></div>' +
+      '<h2>' + esc(ev.title) + '</h2><p class="ev-text">' + esc(txt) + '</p></div>',
+      buttons: ev.opts.map(function (o, i) { return { label: esc(MZ.EV.text(p, o.l, ctx)) + (junior() ? hint(o) : ''), cls: 'opt', onClick: function () {
+        var res = E.resolveCard(p, card, i);
+        UI.modal({ cls: 'evresult', body: '<p>' + esc(res) + '</p>' + valuesMini(p), buttons: [{ label: 'Weiter', cls: 'primary' }], onClose: function () { done(); } });
+      } }; }) });
+  };
+  // Kleine Vorschau der Folgen (nur Junior)
+  function hint(o) {
+    var e = o.e, out = [];
+    if (e.geld) out.push(e.geld > 0 ? '💰+' : '💰−');
+    if (e.volk) out.push('👥' + (e.volk > 0 ? '+' : '−'));
+    if (e.elite) out.push('🎩' + (e.elite > 0 ? '+' : '−'));
+    if (e.ansehen) out.push('🌍' + (e.ansehen > 0 ? '+' : '−'));
+    if (e.units) out.push('🪖+');
+    if (e.forsch) out.push('🔬+');
+    if (o.risk) out.push('🎲');
+    return out.length ? '<small class="opt-hint">' + out.join(' ') + '</small>' : '';
+  }
+  function valuesMini(p) {
+    return '<div class="vmini">' + vals(p).map(function (v) { return '<span>' + v.icon + ' ' + Math.round(p.v[v.k]) + '</span>'; }).join('') + '<span>💰 ' + MZ.fmt(MZ.nat(p.nat).money) + '</span></div>';
+  }
+  Game.battleCard = function (p, card, done) {
+    var a = card.att;
+    if (!E.attackValid(a)) { done(E.resolveCard(p, card)); return; }
+    var bt = E.battleFromAttack(a);
+    UI.modal({ cls: 'room alarm', noClose: true, title: '🚨 Angriff!', body: roomHead('bunker', '') +
+      '<div class="vs">' + UI.leaderFace(a.attNat, 2, 'md') + '<div><b>' + esc(MZ.natName(a.attNat)) + '</b> greift <b>' + esc(MZ.regName(a.to)) + '</b> an!</div></div>' +
+      '<div class="armies"><div><h4>Angreifer</h4>' + unitList(bt.attUnits) + '</div><div><h4>Deine Verteidiger</h4>' + unitList(bt.defUnits, true) + '</div></div>',
+      buttons: [{ label: '⚡ Automatisch auswerten', onClick: function () { var res = MZ.Battle.auto(MZ.Battle.create(bt)); var msg = E.resolveCard(p, card, null, res); Game.battleResult(res, bt, true, function () { done(msg); }); } },
+                { label: '🎖️ Selbst kommandieren', cls: 'primary', onClick: function () {
+                  var b = MZ.Battle.create(bt);
+                  MZ.BattleUI.start(b, function (res) { var msg = E.resolveCard(p, card, null, res); UI.show('game'); MZ.MapUI.resize(); Game.battleResult(res, bt, true, function () { done(msg); }); });
+                } }] });
+  };
+  Game.electionCard = function (p, card, done) {
+    UI.modal({ cls: 'room', noClose: true, title: '🗳️ Wahltag!', body: roomHead('presse', '') + '<p>Das Volk wählt. Deine Werte: 👥 Volk ' + Math.round(p.v.volk) + ', 🌍 Ansehen ' + Math.round(p.v.ansehen) + '.</p><p class="muted">Ab etwa 45 Punkten gewinnst du. Ein bisschen Glück gehört dazu.</p>',
+      buttons: [{ label: 'Auszählen!', cls: 'primary', onClick: function () {
+        var msg = E.resolveCard(p, card, 0), r = card.result;
+        UI.modal({ cls: 'evresult', body: '<div class="bigpct ' + (r.won ? 'good' : 'bad') + '">' + r.pct + ' %</div><p>' + (r.won ? 'Wiedergewählt! Vier weitere Jahre an der Macht.' : 'Die Wähler haben dich abgewählt.') + '</p>', buttons: [{ label: 'Weiter', cls: 'primary' }], onClose: function () { done(); } });
+      } }] });
+  };
+  Game.proposalCard = function (p, card, done) {
+    var pr = card.prop, from = MZ.playerOfNat(pr.from), act = E.DIPLO[pr.act];
+    var who = from ? esc(from.name) + ' (' + esc(MZ.natName(pr.from)) + ')' : esc(MZ.natName(pr.from));
+    UI.modal({ cls: 'room', noClose: true, title: '✉️ Diplomatische Note', body: roomHead('buero_kanzler', '') + '<div class="vs">' + (from ? UI.playerFace(from, 'md') : UI.leaderFace(pr.from, 1, 'md')) + '<div>' + who + ' schlägt vor: <b>' + act.icon + ' ' + act.name + '</b></div></div>',
+      buttons: [{ label: 'Ablehnen', onClick: function () { done(E.resolveCard(p, card, 0)); } }, { label: 'Annehmen', cls: 'primary', onClick: function () { done(E.resolveCard(p, card, 1)); } }] });
+  };
+  Game.battleResult = function (res, bt, defending, done) {
+    var p = P(), won = (res.winner === 'att') === (bt.attNat === p.nat);
+    UI.modal({ cls: 'evresult battle-res ' + (won ? 'won' : 'lost'), body: '<div class="br-fx" style="background-image:url(' + UI.img('fx/fx_explosion') + ')"></div><h1>' + (won ? 'SIEG!' : 'NIEDERLAGE') + '</h1><p>' + esc(MZ.regName(bt.to)) + ': ' +
+      (res.winner === 'att' ? 'erobert von ' + esc(MZ.natName(bt.attNat)) : 'gehalten von ' + esc(MZ.natName(bt.defNat))) + ' (' + res.rounds + ' Runden)</p>' +
+      '<div class="armies"><div><h4>Übrig: Angreifer</h4>' + unitList(res.attLeft) + '</div><div><h4>Übrig: Verteidiger</h4>' + unitList(res.winner === 'att' ? {} : res.defLeft) + '</div></div>',
+      buttons: [{ label: 'Weiter', cls: 'primary' }], onClose: function () { MZ.MapUI.dirty(); MZ.MapUI.draw(); Game.refresh(); if (done) done(); } });
+  };
+  function unitList(u, mine) {
+    var ks = MZ.UNIT_ORDER.filter(function (k) { return u[k] > 0; });
+    if (!ks.length) return '<div class="muted">– keine –</div>';
+    return '<div class="ulist">' + ks.map(function (k) { return '<span class="uchip" title="' + MZ.UNITS[k].name + '">' + UI.unitImg(k) + '<b>' + u[k] + '</b></span>'; }).join('') + '</div>';
+  }
+  Game.unitList = unitList;
+
+  // ---------- Oberleiste ----------
+  function vals(p) {
+    var l = [{ k: 'volk', icon: '👥', name: 'Volk', col: '#5fd068' }, { k: 'elite', icon: p.role === 'general' ? '🎖️' : '🎩', name: p.role === 'general' ? 'Militär' : 'Elite', col: '#f5c542' }, { k: 'ansehen', icon: '🌍', name: 'Ansehen', col: '#38c6f4' }];
+    if (p.mode !== 'junior') l.push({ k: 'geheim', icon: '🕵️', name: 'Geheimdienst', col: '#b38cff', max: 200 });
+    return l;
+  }
+  Game.refresh = function () {
+    var p = P(); if (!p) return;
+    var gn = MZ.nat(p.nat), delta = E.income(p.nat) - E.upkeep(p.nat);
+    $('#tb-date').textContent = MZ.dateStr(MZ.G.turn);
+    $('#tb-player').innerHTML = UI.playerFace(p, 'sm') + '<div><b>' + esc(p.name) + '</b><small>' + UI.flag(p.nat) + ' ' + esc(MZ.natShort(p.nat)) + ' · ' + (p.gphase ? 'Generalinspekteur (ohne Macht)' : MZ.ROLES[p.role].short) + '</small></div>';
+    $('#tb-stats').innerHTML = '<div class="stat money' + (gn.money < 0 ? ' neg' : '') + '" title="Staatskasse, pro Monat ' + MZ.fmt(delta) + '">💰 <b>' + MZ.fmt(gn.money) + '</b><small>' + (delta >= 0 ? '+' : '') + MZ.fmt(delta) + '</small></div>' +
+      vals(p).map(function (v) { var x = p.v[v.k]; return '<div class="stat" title="' + v.name + ': ' + Math.round(x) + '">' + v.icon + '<div class="sv"><b class="' + (x < 25 && v.k !== 'geheim' ? 'crit' : '') + '">' + Math.round(x) + '</b>' + UI.bar(x, v.max || 100, v.col) + '</div></div>'; }).join('') +
+      '<div class="stat ap" title="Aktionspunkte">' + [0, 1, 2, 3].map(function (i) { return '<i class="' + (i < p.ap ? 'on' : '') + '"></i>'; }).join('') + '</div>';
+    $('#tb-share').textContent = Math.round(E.shareOfWorld(p.nat) * 100) + ' % der Welt';
+    // Raumknöpfe
+    $$('#dock [data-room]').forEach(function (b) { var r = b.dataset.room; b.classList.toggle('locked', !!(p.gphase && (r === 'diplo'))); });
+    $('#dock [data-room="innen"] span').textContent = p.role === 'oberhaupt' ? 'Thronsaal' : p.role === 'general' ? 'Bunker' : 'Kanzleramt';
+    Game.side();
+    MZ.MapUI.draw();
+  };
+
+  // ---------- Seitenleiste ----------
+  Game.side = function () {
+    var el = $('#side'), p = P(), rid = MZ.MapUI.sel;
+    if (rid === null || rid === undefined) { el.innerHTML = overview(p); bindSide(el); return; }
+    var r = MZ.reg(rid), m = MZ.MAP.regions[rid], own = r.owner === p.nat;
+    var visible = own || !MZ.MODES[p.mode].fog || MZ.MapUI.seen(p, r);
+    var h = '<div class="side-head">' + UI.flag(r.owner) + '<div><h3>' + esc(MZ.regName(rid)) + '</h3><small>' + esc(MZ.natName(r.owner)) + (MZ.nat(r.owner).capital === rid ? ' · ★ Hauptstadt' : '') + (r.owner !== r.nat ? ' · besetzt (urspr. ' + esc(MZ.natShort(r.nat)) + ')' : '') + '</small></div><button class="xbtn" data-act="desel">✕</button></div>';
+    h += '<div class="kv"><span>Gelände</span><b>' + ({ flach: 'Flachland', wald: 'Wald', berg: 'Gebirge', wueste: 'Wüste', schnee: 'Eis & Schnee' }[m.terrain] || m.terrain) + (m.coast ? ' · Küste' : '') + '</b></div>';
+    h += '<div class="kv"><span>Wirtschaft</span><b>' + MZ.fmt(E.regionIncome(r)) + '/Monat' + (r.dev ? ' · Ausbau ' + r.dev + '/5' : '') + '</b></div>';
+    if (r.unrest > 0) h += '<div class="kv warn"><span>Unruhe</span><b>' + Math.round(r.unrest) + ' %</b></div>';
+    h += '<h4>Truppen</h4>' + (visible ? unitList(r.units) : '<div class="muted">🌫️ Unbekannt – schick Spione oder rücke näher heran.</div>');
+    if (own) {
+      var movableCnt = MZ.sum(Object.keys(r.units), function (k) { return Math.max(0, E.movable(r, k)); });
+      h += '<div class="side-btns">' +
+        '<button class="btn primary" data-act="move"' + (movableCnt ? '' : ' disabled') + '>🚚 Verlegen / Angreifen</button>' +
+        '<button class="btn" data-act="recruit">🪖 Truppen ausheben</button>' +
+        (p.gphase ? '' : '<button class="btn" data-act="develop">🏗️ Ausbauen <small>' + MZ.fmt(E.developCost(r)) + ' · 1 AP</small></button>') +
+        (r.unrest > 0 ? '<button class="btn" data-act="pacify">🕊️ Beruhigen <small>' + MZ.fmt(E.actionCost(p, 3)) + ' · 1 AP</small></button>' : '') + '</div>';
+      if (mode && mode.kind === 'move') h += '<p class="hint">👉 Tippe ein <b class="g">grünes</b> Feld zum Verlegen oder ein <b class="r">rotes</b> zum Angreifen.</p>';
+    } else {
+      var rel = MZ.rel(p.nat, r.owner), hp = MZ.playerOfNat(r.owner);
+      h += '<div class="side-nat">' + (hp ? UI.playerFace(hp, 'md') : UI.leaderFace(r.owner, rel < -40 ? 2 : rel > 40 ? 1 : 0, 'md')) + '<div><b>' + esc(hp ? hp.name : MZ.MAP_NAT[r.owner].leader) + '</b>' +
+        '<small style="color:' + UI.relColor(rel) + '">' + UI.relWord(rel) + ' (' + Math.round(rel) + ')</small>' + tags(p.nat, r.owner) + '</div></div>';
+      h += '<div class="side-btns"><button class="btn" data-act="diplo" data-nat="' + r.owner + '">🤝 Diplomatie</button>' + (p.mode !== 'junior' || true ? '<button class="btn" data-act="spy" data-nat="' + r.owner + '">🕵️ Geheimdienst</button>' : '') + '</div>';
+    }
+    el.innerHTML = h;
+    bindSide(el);
+  };
+  function tags(a, b) {
+    var t = [];
+    if (MZ.atWar(a, b)) t.push('<span class="tag war">⚔️ Krieg</span>');
+    if (MZ.allied(a, b)) t.push('<span class="tag ally">🛡️ Bündnis</span>');
+    if (MZ.trading(a, b)) t.push('<span class="tag trade">🤝 Handel</span>');
+    return t.length ? '<div class="tags">' + t.join('') + '</div>' : '';
+  }
+  function overview(p) {
+    var h = '<div class="side-head"><div><h3>Lage</h3><small>' + esc(MZ.natName(p.nat)) + '</small></div></div>';
+    var wars = MZ.enemiesOf(p.nat), allies = MZ.alliesOf(p.nat);
+    h += '<div class="kv"><span>Regionen</span><b>' + MZ.natRegions(p.nat).length + ' (' + Math.round(E.shareOfWorld(p.nat) * 100) + ' % – Ziel 75 %)</b></div>';
+    h += '<div class="kv"><span>Militärstärke</span><b>' + Math.round(MZ.natPower(p.nat)) + '</b></div>';
+    var rs = p.research; if (rs.cur) h += '<div class="kv"><span>Forschung</span><b>' + MZ.TECHS[rs.cur].name + ' ' + Math.round(rs.pts) + '/' + MZ.TECHS[rs.cur].cost + '</b></div>';
+    h += '<h4>Kriege</h4>' + (wars.length ? wars.map(function (n) { return '<div class="natrow" data-focus="' + n + '">' + UI.flag(n) + ' ' + esc(MZ.natName(n)) + '</div>'; }).join('') : '<div class="muted">Keine – noch herrscht Frieden.</div>');
+    if (allies.length) h += '<h4>Verbündete</h4>' + allies.map(function (n) { return '<div class="natrow" data-focus="' + n + '">' + UI.flag(n) + ' ' + esc(MZ.natName(n)) + '</div>'; }).join('');
+    h += '<div class="advice">' + UI.ministerFace(p, adviceWho(p), 0, 'sm') + '<p>' + esc(advice(p)) + '</p></div>';
+    h += '<p class="muted small">Tipp: Tippe auf eine Region der Karte.</p>';
+    return h;
+  }
+  function adviceWho(p) { var a = advice(p); return /Kasse|Steuer|Geld/.test(a) ? 'finanz' : /Volk|Fest/.test(a) ? 'innen' : /Truppe|Krieg|Panzer|Elite/.test(a) ? 'vert' : 'aussen'; }
+  function advice(p) {
+    var gn = MZ.nat(p.nat);
+    if (p.gphase) return p.v.elite >= 65 && p.v.volk >= 25 ? 'Die Truppe steht hinter dir. Jetzt im Bunker die Machtübernahme starten!' : 'Besuche im Bunker die Kasernen („Truppe umwerben“), bis das Militär bei 65 steht. Dann gehört das Land dir.';
+    if (p.v.volk < 35) return 'Das Volk murrt! Ein Volksfest oder eine Propaganda-Kampagne würde helfen.';
+    if (gn.money < 5) return 'Die Kasse ist fast leer. Handelsverträge und niedrigere Truppenzahlen helfen – oder Steuern hoch.';
+    if (p.mode !== 'junior' && p.v.elite < 35) return 'Die Elite ist unzufrieden. Beschenke sie, bevor jemand auf dumme Gedanken kommt.';
+    if (MZ.G.pendingAttacks.some(function (a) { return a.target === p.nat; })) return 'Feindliche Truppen marschieren auf uns zu! Verstärke die Grenze.';
+    var wars = MZ.enemiesOf(p.nat);
+    if (wars.length) return 'Wir sind im Krieg mit ' + MZ.natName(wars[0]) + '. Greif an, wo der Gegner schwach ist – die Hauptstadt bringt das ganze Land!';
+    var nb = MZ.neighborsOf(p.nat).filter(function (n) { return !MZ.isHumanNat(n); });
+    var weak = nb.sort(function (a, b) { return MZ.natPower(a) - MZ.natPower(b); })[0];
+    if (weak && MZ.G.turn > 2) return 'Unser Nachbar ' + MZ.natName(weak) + ' ist schwach. Kauf dort Firmen auf und biete den Beitritt an – oder erkläre den Krieg.';
+    return 'Willkommen im Amt! Sieh dir die Karte an, stell Truppen auf und knüpfe Kontakte in der Diplomatie.';
+  }
+  Game.tip = function () { };
+  function bindSide(el) {
+    $$('[data-act]', el).forEach(function (b) { b.onclick = function () { sideAct(b.dataset.act, b.dataset.nat); }; });
+    $$('[data-focus]', el).forEach(function (b) { b.onclick = function () { var c = MZ.nat(b.dataset.focus).capital; var r = MZ.reg(c); if (r.owner !== b.dataset.focus) { var rs = MZ.natRegions(b.dataset.focus); if (rs.length) c = rs[0].id; } MZ.MapUI.sel = c; MZ.MapUI.focus(c); Game.side(); }; });
+  }
+  function sideAct(act, nat) {
+    var p = P(), rid = MZ.MapUI.sel;
+    if (act === 'desel') { clearSel(); return; }
+    if (act === 'move') { startMove(rid); return; }
+    if (act === 'recruit') { Game.recruit(rid); return; }
+    if (act === 'develop') { show(E.develop(p, rid)); return; }
+    if (act === 'pacify') { show(E.pacify(p, rid)); return; }
+    if (act === 'diplo') { Game.room('diplo', nat); return; }
+    if (act === 'spy') { Game.room('geheim', nat); return; }
+  }
+  function show(res) { UI.toast(esc(res.msg), res.ok ? 'good' : 'bad'); MZ.MapUI.dirty(); Game.refresh(); }
+  Game.show = show;
+  function clearSel() { mode = null; MZ.MapUI.sel = null; MZ.MapUI.targets = null; Game.refresh(); }
+
+  // ---------- Karte antippen ----------
+  function onMapClick(rid) {
+    var p = P();
+    if (mode && mode.kind === 'move' && rid !== null) {
+      var t = (MZ.MapUI.targets || []).filter(function (x) { return x.id === rid; })[0];
+      if (t) { Game.moveDialog(mode.from, rid); return; }
+      if (rid === mode.from) { mode = null; MZ.MapUI.targets = null; Game.refresh(); return; }
+      var tr = MZ.reg(rid);
+      if (MZ.linked(mode.from, rid) && tr.owner !== p.nat && !MZ.atWar(p.nat, tr.owner)) {
+        UI.toast('Mit ' + esc(MZ.natName(tr.owner)) + ' herrscht kein Krieg. Kriegserklärung gibt es in der Diplomatie.', 'warn');
+      }
+    }
+    mode = null; MZ.MapUI.targets = null;
+    MZ.MapUI.sel = rid;
+    Game.refresh();
+  }
+  function startMove(rid) {
+    var p = P(), m = MZ.MAP.regions[rid];
+    var targets = m.adj.concat(m.sea).filter(function (o, i, arr) { return arr.indexOf(o) === i; }).map(function (o) {
+      var r = MZ.reg(o);
+      if (r.owner === p.nat) return { id: o };
+      if (MZ.atWar(p.nat, r.owner)) return { id: o, attack: true };
+      return null;
+    }).filter(Boolean);
+    if (!targets.length) { UI.toast('Von hier aus gibt es kein Ziel. Für einen Angriff musst du erst den Krieg erklären.', 'warn'); return; }
+    mode = { kind: 'move', from: rid };
+    MZ.MapUI.targets = targets;
+    Game.refresh();
+  }
+  Game.moveDialog = function (from, to) {
+    var p = P(), a = MZ.reg(from), b = MZ.reg(to), attack = b.owner !== p.nat, sea = MZ.isSeaLink(from, to);
+    var sel = {};
+    var types = MZ.UNIT_ORDER.filter(function (k) { return E.movable(a, k) > 0 && !MZ.UNITS[k].orbit; });
+    types.forEach(function (k) { sel[k] = E.movable(a, k); });
+    // eine Infanterie bleibt zur Bewachung zurück, wenn möglich
+    if (sel.inf && MZ.ucount(a.units) === MZ.ucount(sel) && MZ.ucount(sel) > 1) sel.inf--;
+    var visible = !attack || !MZ.MODES[p.mode].fog || MZ.MapUI.seen(p, b);
+    function body() {
+      var est = attack && visible ? MZ.Battle.estimate(sel, b.units, MZ.MAP.regions[to].terrain) : null;
+      var chance = est === null ? (attack ? '<span class="muted">Gegnerstärke unbekannt</span>' : '') : est > 1.6 ? '<b class="good">Sehr gute Chancen</b>' : est > 1.1 ? '<b class="good">Gute Chancen</b>' : est > 0.8 ? '<b class="warn">Ausgeglichen</b>' : '<b class="bad">Schlechte Chancen</b>';
+      return '<p>' + (attack ? '⚔️ Angriff auf <b>' + esc(MZ.regName(to)) + '</b> (' + esc(MZ.natName(b.owner)) + ')' : '🚚 Verlegen nach <b>' + esc(MZ.regName(to)) + '</b>') + (sea ? ' – über das Meer' : '') + '</p>' +
+        (attack ? '<div class="armies"><div><h4>Verteidiger</h4>' + (visible ? unitList(b.units) : '<div class="muted">🌫️ unbekannt</div>') + '</div><div><h4>Einschätzung</h4>' + chance + '</div></div>' : '') +
+        '<div class="picker">' + types.map(function (k) { return '<div class="pick-row">' + UI.unitImg(k) + '<span>' + MZ.UNITS[k].name + '</span><button class="btn small" data-d="-1" data-k="' + k + '">−</button><b>' + (sel[k] || 0) + ' / ' + E.movable(a, k) + '</b><button class="btn small" data-d="1" data-k="' + k + '">+</button><button class="btn small" data-d="99" data-k="' + k + '">alle</button></div>'; }).join('') + '</div>';
+    }
+    var m = UI.modal({ title: attack ? '⚔️ Angriff' : '🚚 Truppen verlegen', body: body(), buttons: [{ label: 'Abbrechen' }, { label: attack ? 'Angreifen!' : 'Verlegen', cls: 'primary', onClick: function () {
+      var units = {}; for (var k in sel) if (sel[k] > 0) units[k] = sel[k];
+      var res = E.move(p, from, to, units);
+      if (!res.ok) { UI.toast(esc(res.msg), 'bad'); return true; }
+      mode = null; MZ.MapUI.targets = null;
+      if (!res.battle) { MZ.MapUI.sel = to; show(res); return false; }
+      setTimeout(function () { Game.fight(res.battle); }, 30);
+      return false;
+    } }] });
+    function bind() {
+      $$('[data-k]', m.box).forEach(function (btn) { btn.onclick = function () { var k = btn.dataset.k, d = +btn.dataset.d; sel[k] = MZ.clamp((sel[k] || 0) + (d === 99 ? 99 : d), 0, E.movable(a, k)); $('.modal-body', m.box).innerHTML = body(); bind(); }; });
+    }
+    bind();
+  };
+  Game.fight = function (bt) {
+    var p = P(), defP = MZ.playerOfNat(bt.defNat);
+    bt.humanAtt = true; bt.genAtt = p.role === 'general'; bt.juniorAtt = p.mode === 'junior';
+    if (defP) { bt.humanDef = true; bt.genDef = defP.role === 'general'; bt.juniorDef = defP.mode === 'junior'; }
+    UI.modal({ title: '⚔️ Zur Schlacht', noClose: true, body: '<p>Wie willst du kämpfen?</p>' + (defP ? '<p class="muted">' + esc(defP.name) + ' verteidigt selbst – gebt das Gerät abwechselnd weiter.</p>' : ''),
+      buttons: [{ label: '⚡ Automatisch', onClick: function () { var res = MZ.Battle.auto(MZ.Battle.create(bt)); E.applyBattle(bt, res); MZ.MapUI.dirty(); Game.battleResult(res, bt, false, afterFight); } },
+                { label: '🎖️ Selbst kommandieren', cls: 'primary', onClick: function () { MZ.BattleUI.start(MZ.Battle.create(bt), function (res) { E.applyBattle(bt, res); UI.show('game'); MZ.MapUI.resize(); MZ.MapUI.dirty(); Game.battleResult(res, bt, false, afterFight); }); } }] });
+    function afterFight() { MZ.Save.autosave(); if (P().out || MZ.G.over) { if (MZ.G.winner) MZ.Screens.gameOver(); } }
+  };
+
+  // ---------- Truppen ausheben ----------
+  Game.recruit = function (rid) {
+    var p = P(), r = MZ.reg(rid);
+    var cnt = {};
+    function total() { var s = 0; for (var k in cnt) s += cnt[k] * E.unitCost(p, k); return Math.round(s * 10) / 10; }
+    function body() {
+      var gn = MZ.nat(p.nat);
+      return '<p>In <b>' + esc(MZ.regName(rid)) + '</b> · Kasse ' + MZ.fmt(gn.money) + ' · Unterhalt 2 % des Preises pro Monat</p><div class="recruit">' +
+        MZ.UNIT_ORDER.map(function (k) {
+          var d = MZ.UNITS[k], locked = d.tech && !E.hasTech(p, d.tech), nosea = d.sea && !MZ.MAP.regions[rid].coast;
+          if (d.tech && locked && p.mode === 'junior' && k === 'laser') return '';
+          return '<div class="rcard' + (locked || nosea ? ' locked' : '') + '">' + UI.unitCard(k) + '<div class="rinfo"><b>' + d.name + '</b><small>' + esc(d.desc) + '</small>' +
+            '<div class="rstats">⚔️' + d.atk + ' 🛡️' + d.def + ' ❤️' + d.hp + ' 👟' + d.mv + (d.rng > 1 && d.rng < 99 ? ' 🎯' + d.rng : '') + '</div>' +
+            (locked ? '<div class="muted">🔒 erst erforschen</div>' : nosea ? '<div class="muted">nur an der Küste</div>' : '<div class="rbuy"><span>' + MZ.fmt(E.unitCost(p, k)) + '</span><button class="btn small" data-k="' + k + '" data-d="-1">−</button><b>' + (cnt[k] || 0) + '</b><button class="btn small" data-k="' + k + '" data-d="1">+</button></div>') + '</div></div>';
+        }).join('') + '</div><p class="rtotal">Summe: <b>' + MZ.fmt(total()) + '</b></p>';
+    }
+    var m = UI.modal({ title: '🪖 Truppen ausheben', wide: true, body: body(), buttons: [{ label: 'Abbrechen' }, { label: 'Aufstellen', cls: 'primary', onClick: function () {
+      var any = false, msgs = [];
+      for (var k in cnt) if (cnt[k] > 0) { var res = E.recruit(p, rid, k, cnt[k]); any = true; if (!res.ok) { UI.toast(esc(res.msg), 'bad'); Game.refresh(); return true; } msgs.push(res.msg); }
+      if (any) { UI.toast(esc(msgs.join(' ')) + ' Sie können ab nächstem Monat marschieren.', 'good'); MZ.MapUI.dirty(); Game.refresh(); }
+      return false;
+    } }] });
+    function bind() { $$('[data-k]', m.box).forEach(function (b) { b.onclick = function () { var k = b.dataset.k; cnt[k] = Math.max(0, (cnt[k] || 0) + (+b.dataset.d)); if (total() > MZ.nat(p.nat).money) { cnt[k]--; UI.toast('Dafür reicht das Geld nicht.', 'warn'); } $('.modal-body', m.box).innerHTML = body(); bind(); }; }); }
+    bind();
+  };
+
+  // ---------- Räume ----------
+  function roomHead(bg, title) { return '<div class="room-head" style="background-image:url(' + UI.img('bg/' + bg) + ')">' + (title ? '<h2>' + title + '</h2>' : '') + '</div>'; }
+  Game.roomHead = roomHead;
+  Game.room = function (id, arg) {
+    var p = P();
+    if (id === 'diplo' && p.gphase) { UI.toast('Außenpolitik macht noch die Regierung – erst die Macht übernehmen!', 'warn'); return; }
+    var R = ROOMS[id]; if (!R) return;
+    var m = UI.modal({ cls: 'room', wide: true, body: '', buttons: [{ label: 'Zurück zur Karte', cls: 'primary' }], onClose: function () { Game.refresh(); } });
+    function render() { $('.modal-body', m.box).innerHTML = R(p, arg, function (a) { if (a !== undefined) arg = a; render(); }, m); bindRoom(); }
+    function bindRoom() { if (R.bind) R.bind(m.box, p, arg, function (a) { if (a !== undefined) arg = a; render(); }, m); }
+    render();
+  };
+  var ROOMS = {};
+  ROOMS.innen = function (p) {
+    var bg = p.role === 'oberhaupt' ? 'thronsaal' : p.role === 'general' ? 'bunker' : 'buero_kanzler';
+    var h = roomHead(bg, p.role === 'oberhaupt' ? '👑 Thronsaal' : p.role === 'general' ? '🎖️ Bunker' : '🏛️ Kanzleramt');
+    h += '<div class="room-cols"><div><h3>Maßnahmen <small>' + p.ap + ' AP übrig</small></h3><div class="actlist">';
+    Object.keys(E.ACTIONS).forEach(function (k) {
+      var a = E.ACTIONS[k], err = E.canAction(p, k);
+      if (a.group === 'general' && !p.gphase) return;
+      if (p.gphase && a.group !== 'general' && k !== 'forschung') return;
+      var cost = a.cost ? E.actionCost(p, a.cost) : 0;
+      h += '<button class="act' + (err ? ' dis' : '') + '" data-a="' + k + '"' + (err ? ' title="' + esc(err) + '"' : '') + '><span class="ai">' + a.icon + '</span><b>' + a.name + '</b><small>' + a.desc + '</small><em>' + (cost ? MZ.fmt(cost) + ' · ' : '') + a.ap + ' AP</em></button>';
+    });
+    h += '</div></div><div><h3>Steuern</h3>';
+    if (p.gphase) h += '<p class="muted">Bestimmt noch die Regierung.</p>';
+    else h += '<div class="seg" id="tax">' + Object.keys(MZ.TAX).map(function (k) { return '<button class="' + (p.tax === k ? 'on' : '') + '" data-tax="' + k + '">' + MZ.TAX[k].name + '</button>'; }).join('') + '</div><p class="muted">Niedrig: weniger Geld, das Volk freut sich. Hoch: volle Kasse, das Volk murrt.</p>';
+    h += '<h3>Deine Werte</h3>' + vals(p).map(function (v) { return '<div class="vrow"><span>' + v.icon + ' ' + v.name + '</span>' + UI.bar(p.v[v.k], v.max || 100, v.col) + '<b>' + Math.round(p.v[v.k]) + '</b></div>'; }).join('') +
+      '<p class="muted small">👥 Volk 0 → Revolution · ' + (p.mode !== 'junior' ? '🎩 Elite 0 → Putsch · ' : '') + 'Kasse lange im Minus → Bankrott' + (p.role === 'kanzler' ? ' · Alle 4 Jahre Wahlen' : '') + '</p></div></div>';
+    return h;
+  };
+  ROOMS.innen.bind = function (box, p, arg, rerender) {
+    $$('[data-a]', box).forEach(function (b) { b.onclick = function () {
+      var res = E.doAction(p, b.dataset.a);
+      UI.toast(esc(res.msg), res.ok ? 'good' : 'bad');
+      if (res.coup) { UI.closeAllModals(); Game.refresh(); UI.modal({ cls: 'evresult', body: '<div class="ev-img" style="background-image:url(' + UI.img('events/ev_putsch') + ')"></div><h2>Machtübernahme!</h2><p>' + esc(res.msg) + '</p>', buttons: [{ label: 'Jetzt regiere ich!', cls: 'primary' }] }); return; }
+      Game.refresh(); rerender();
+    }; });
+    $$('[data-tax]', box).forEach(function (b) { b.onclick = function () { E.setTax(p, b.dataset.tax); Game.refresh(); rerender(); }; });
+  };
+  ROOMS.kabinett = function (p) {
+    var h = roomHead('kabinett', '🪑 Kabinett');
+    h += '<p class="muted">Loyale Minister bringen Boni. Ehrgeizige Minister werden gefährlich. Einmal im Monat darfst du jemanden loben.</p><div class="cabinet">';
+    p.ministers.forEach(function (m) {
+      var d = MZ.MINISTERS.filter(function (x) { return x.key === m.key; })[0];
+      var mood = m.loy > 75 ? 1 : m.loy < 30 ? 3 : m.loy < 45 ? 2 : 0;
+      h += '<div class="minister">' + UI.ministerFace(p, m.key, mood, 'lg') + '<div class="mi"><small>' + d.ressort + '</small><b>' + esc(d.names[m.alt]) + '</b>' +
+        '<div class="vrow"><span>Loyalität</span>' + UI.bar(m.loy, 100, m.loy < 35 ? '#e8475c' : '#5fd068') + '<b>' + Math.round(m.loy) + '</b></div>' +
+        (p.mode !== 'junior' ? '<div class="vrow"><span>Ehrgeiz</span>' + UI.bar(m.amb, 100, '#f0a35e') + '<b>' + Math.round(m.amb) + '</b></div>' : '') +
+        '<small class="muted">Bonus: ' + d.bonus + '</small><div class="mbtns"><button class="btn small" data-praise="' + m.key + '"' + (p.didLoyal ? ' disabled' : '') + '>👏 Loben</button><button class="btn small" data-fire="' + m.key + '">🚪 Entlassen (1 AP)</button></div></div></div>';
+    });
+    return h + '</div>';
+  };
+  ROOMS.kabinett.bind = function (box, p, arg, rerender) {
+    $$('[data-praise]', box).forEach(function (b) { b.onclick = function () { var r = E.praise(p, b.dataset.praise); UI.toast(esc(r.msg), r.ok ? 'good' : 'bad'); rerender(); }; });
+    $$('[data-fire]', box).forEach(function (b) { b.onclick = function () { UI.confirm('Entlassen?', 'Die Elite mag keine Rauswürfe (Elite −4).', 'Entlassen', function () { var r = E.fire(p, b.dataset.fire); UI.toast(esc(r.msg), r.ok ? 'good' : 'bad'); Game.refresh(); rerender(); }); }; });
+  };
+  function natList(p, sel, data) {
+    var ids = Object.keys(MZ.G.nations).filter(function (n) { return n !== p.nat && MZ.nat(n).alive; });
+    var nb = MZ.neighborsOf(p.nat);
+    ids.sort(function (a, b) { var na = nb.indexOf(a) >= 0 ? 0 : 1, nb2 = nb.indexOf(b) >= 0 ? 0 : 1; if (na !== nb2) return na - nb2; return MZ.natName(a).localeCompare(MZ.natName(b), 'de'); });
+    return '<div class="natlist">' + ids.map(function (n) { var rel = MZ.rel(p.nat, n); return '<button class="natbtn' + (n === sel ? ' on' : '') + '" data-' + data + '="' + n + '">' + UI.flag(n) + '<span>' + esc(MZ.natShort(n)) + (nb.indexOf(n) >= 0 ? ' <small>Nachbar</small>' : '') + '</span>' + (MZ.atWar(p.nat, n) ? '⚔️' : MZ.allied(p.nat, n) ? '🛡️' : '') + '<i style="background:' + UI.relColor(rel) + '"></i></button>'; }).join('') + '</div>';
+  }
+  ROOMS.diplo = function (p, nat) {
+    if (!nat || !MZ.nat(nat).alive || nat === p.nat) nat = MZ.neighborsOf(p.nat).filter(function (n) { return MZ.nat(n).alive; })[0] || Object.keys(MZ.G.nations).filter(function (n) { return n !== p.nat && MZ.nat(n).alive; })[0];
+    var h = roomHead('buero_kanzler', '🤝 Diplomatie') + '<div class="room-split">' + natList(p, nat, 'nat');
+    var rel = MZ.rel(p.nat, nat), hp = MZ.playerOfNat(nat), f = E.infl(p, nat), gn = MZ.nat(nat);
+    h += '<div class="natdetail"><div class="nd-head">' + (hp ? UI.playerFace(hp, 'lg') : UI.leaderFace(nat, rel < -40 ? 2 : rel > 40 ? 1 : 0, 'lg')) + '<div><h3>' + UI.flag(nat) + ' ' + esc(MZ.natName(nat)) + '</h3><b>' + esc(hp ? hp.name + ' (Mitspieler)' : MZ.MAP_NAT[nat].leader) + '</b>' +
+      '<div class="vrow"><span>Beziehung</span>' + UI.bar(rel + 100, 200, UI.relColor(rel)) + '<b style="color:' + UI.relColor(rel) + '">' + Math.round(rel) + '</b></div><small>' + UI.relWord(rel) + '</small>' + tags(p.nat, nat) +
+      '<div class="kv"><span>Regionen</span><b>' + MZ.natRegions(nat).length + '</b></div><div class="kv"><span>Militär</span><b>' + Math.round(MZ.natPower(nat)) + ' (du: ' + Math.round(MZ.natPower(p.nat)) + ')</b></div></div></div>';
+    if (!hp) h += '<div class="vrow"><span>💶 Wirtschaftseinfluss</span>' + UI.bar(f.e, 100, '#f5c542') + '<b>' + Math.round(f.e) + '</b></div><div class="vrow"><span>📺 Kultureinfluss</span>' + UI.bar(f.c, 100, '#38c6f4') + '<b>' + Math.round(f.c) + '</b></div>' +
+      '<p class="muted small">Beitritt möglich bei Wirtschaft + Kultur ≥ 110 und Beziehung ≥ 30 – oder Wirtschaft 100. Chance jetzt: ' + Math.round(E.joinChance(p, nat) * 100) + ' %</p>';
+    h += '<div class="actlist">' + Object.keys(E.DIPLO).map(function (k) {
+      var a = E.DIPLO[k], err = E.diploCheck(p, k, nat), cost = E.diploCost(p, k, nat);
+      if ((k === 'frieden') !== MZ.atWar(p.nat, nat) && (k === 'frieden' || k === 'krieg')) { if (k === 'frieden') return ''; }
+      if (k === 'krieg' && MZ.atWar(p.nat, nat)) return '';
+      return '<button class="act' + (err ? ' dis' : '') + (k === 'krieg' ? ' danger' : '') + '" data-d="' + k + '"' + (err ? ' title="' + esc(err) + '"' : '') + '><span class="ai">' + a.icon + '</span><b>' + a.name + '</b><small>' + a.desc + '</small><em>' + (cost ? MZ.fmt(cost) + ' · ' : '') + '1 AP</em></button>';
+    }).join('') + '</div></div></div>';
+    return h;
+  };
+  ROOMS.diplo.bind = function (box, p, nat, rerender) {
+    $$('[data-nat]', box).forEach(function (b) { b.onclick = function () { rerender(b.dataset.nat); }; });
+    var cur = ($('.natbtn.on', box) || {}).dataset; nat = cur ? cur.nat : nat;
+    $$('[data-d]', box).forEach(function (b) { b.onclick = function () {
+      var act = b.dataset.d, err = E.diploCheck(p, act, nat);
+      if (err) { UI.toast(esc(err), 'warn'); return; }
+      var run = function () {
+        var res = E.diplo(p, act, nat);
+        UI.toast(esc(res.msg), res.ok ? 'good' : 'bad');
+        MZ.MapUI.dirty(); Game.refresh(); rerender(nat);
+        if (res.annexed) { UI.closeAllModals(); Game.refresh(); }
+      };
+      if (act === 'krieg') UI.confirm('Krieg erklären?', 'Krieg gegen ' + esc(MZ.natName(nat)) + '? Dein Ansehen sinkt stark, und deren Verbündete könnten mitmachen.', '⚔️ Krieg!', run);
+      else run();
+    }; });
+  };
+  ROOMS.geheim = function (p, nat) {
+    if (!nat || !MZ.nat(nat).alive || nat === p.nat) nat = MZ.neighborsOf(p.nat).filter(function (n) { return MZ.nat(n).alive; })[0];
+    var h = roomHead('geheimdienst', '🕵️ Geheimdienst') + '<p>Geheimdienstpunkte: <b>' + Math.round(p.v.geheim) + '</b> <small class="muted">(+3 pro Monat)</small></p><div class="room-split">' + natList(p, nat, 'nat');
+    h += '<div class="natdetail"><div class="nd-head">' + UI.leaderFace(nat, 0, 'md') + '<div><h3>' + UI.flag(nat) + ' ' + esc(MZ.natName(nat)) + '</h3><div class="kv"><span>Stabilität</span><b>' + Math.round(MZ.nat(nat).stab) + '</b></div>' +
+      (p.mode === 'erwachsen' && p.komp && p.komp[nat] ? '<small class="warn">📸 Kompromat: ' + p.komp[nat] + '</small>' : '') + (p.spied[nat] >= MZ.G.turn ? '<small class="good">🔭 Truppen sichtbar bis ' + MZ.dateStr(p.spied[nat]) + '</small>' : '') + '</div></div><div class="actlist">' +
+      Object.keys(E.SPY).map(function (k) {
+        var a = E.SPY[k]; if (p.mode === 'junior' && !a.junior) return ''; if (a.adult && p.mode !== 'erwachsen') return '';
+        var err = E.spyCheck(p, k, nat);
+        return '<button class="act' + (err ? ' dis' : '') + '" data-s="' + k + '"' + (err ? ' title="' + esc(err) + '"' : '') + '><span class="ai">' + a.icon + '</span><b>' + a.name + '</b><small>' + a.desc + (k === 'putsch' ? ' – Chance ' + Math.round(E.spyChance(p, nat) * 100) + ' %' : '') + '</small><em>' + a.gp + ' GP · 1 AP</em></button>';
+      }).join('') + '</div></div></div>';
+    return h;
+  };
+  ROOMS.geheim.bind = function (box, p, nat, rerender) {
+    $$('[data-nat]', box).forEach(function (b) { b.onclick = function () { rerender(b.dataset.nat); }; });
+    var cur = ($('.natbtn.on', box) || {}).dataset; nat = cur ? cur.nat : nat;
+    $$('[data-s]', box).forEach(function (b) { b.onclick = function () {
+      var res = E.spy(p, b.dataset.s, nat);
+      UI.toast(esc(res.msg), res.ok ? 'good' : 'bad');
+      MZ.MapUI.dirty(); Game.refresh();
+      if (res.annexed) { UI.closeAllModals(); Game.refresh(); return; }
+      rerender(nat);
+    }; });
+  };
+  ROOMS.forschung = function (p) {
+    var r = p.research;
+    var h = roomHead('geheimdienst', '🔬 Forschung') + '<p>Forschungspunkte kommen jeden Monat von allein – mit „Forschung fördern“ (im ' + (p.role === 'oberhaupt' ? 'Thronsaal' : p.role === 'general' ? 'Bunker' : 'Kanzleramt') + ') geht es schneller.</p><div class="techs">';
+    Object.keys(MZ.TECHS).forEach(function (k) {
+      var t = MZ.TECHS[k], done = r.done.indexOf(k) >= 0, avail = !done && (!t.needs || r.done.indexOf(t.needs) >= 0);
+      var icon = { robo: '🤖', drohne: '🛸', laser: '🛰️', mond: '🌕' }[k];
+      h += '<div class="tech' + (done ? ' done' : r.cur === k ? ' cur' : avail ? '' : ' locked') + '"><span class="ti">' + icon + '</span><div><b>' + t.name + '</b><small>' + t.desc + '</small>' +
+        (done ? '<em class="good">✔ erforscht</em>' : r.cur === k ? UI.bar(r.pts, t.cost, '#38c6f4') + '<em>' + Math.round(r.pts) + ' / ' + t.cost + '</em>' : avail ? '<button class="btn small" data-t="' + k + '">Als Nächstes erforschen</button>' : '<em class="muted">🔒 braucht ' + MZ.TECHS[t.needs].name + '</em>') + '</div></div>';
+    });
+    return h + '</div>';
+  };
+  ROOMS.forschung.bind = function (box, p, arg, rerender) {
+    $$('[data-t]', box).forEach(function (b) { b.onclick = function () { p.research.cur = b.dataset.t; UI.toast('Die Labore arbeiten jetzt an: ' + MZ.TECHS[b.dataset.t].name + '. Bisherige Punkte bleiben erhalten.', 'good'); rerender(); }; });
+  };
+  ROOMS.news = function (p) {
+    return roomHead('presse', '📰 Nachrichten') + '<ul class="newslist">' + (p.news.length ? p.news.slice().reverse().map(function (n) { return '<li class="' + n.kind + '"><small>' + MZ.dateStr(n.t) + '</small> ' + esc(n.text) + '</li>'; }).join('') : '<li>Noch keine Meldungen.</li>') + '</ul>';
+  };
+  ROOMS.welt = function (p) {
+    var ids = Object.keys(MZ.G.nations).filter(function (n) { return MZ.nat(n).alive; }).sort(function (a, b) { return MZ.natRegions(b).length - MZ.natRegions(a).length; });
+    return roomHead('hub', '🌍 Weltlage') + '<table class="world"><tr><th></th><th>Land</th><th>Regionen</th><th>Militär</th><th>Beziehung</th></tr>' + ids.map(function (n) {
+      var hp = MZ.playerOfNat(n), rel = n === p.nat ? null : MZ.rel(p.nat, n);
+      return '<tr class="' + (n === p.nat ? 'me' : '') + '"><td>' + UI.flag(n) + '</td><td>' + esc(MZ.natName(n)) + (hp ? ' <b style="color:' + hp.color + '">(' + esc(hp.name) + ')</b>' : '') + (MZ.atWar(p.nat, n) ? ' ⚔️' : '') + (MZ.allied(p.nat, n) ? ' 🛡️' : '') + '</td><td>' + MZ.natRegions(n).length + '</td><td>' + Math.round(MZ.natPower(n)) + '</td><td style="color:' + (rel === null ? '' : UI.relColor(rel)) + '">' + (rel === null ? '–' : Math.round(rel)) + '</td></tr>';
+    }).join('') + '</table><p class="muted">Kriege in der Welt: ' + (MZ.G.wars.length ? MZ.G.wars.map(function (k) { var x = k.split('|'); return esc(MZ.natShort(x[0])) + ' ⚔️ ' + esc(MZ.natShort(x[1])); }).join(' · ') : 'keine') + '</p>';
+  };
+
+  // ---------- Startverkabelung ----------
+  Game.bind = function () {
+    $$('#dock [data-room]').forEach(function (b) { b.onclick = function () { Game.room(b.dataset.room); }; });
+    $('#btn-end').onclick = Game.endTurn;
+    $('#btn-menu').onclick = MZ.Screens.menu;
+    $('#zoom-in').onclick = function () { MZ.MapUI.zoom(1.4); };
+    $('#zoom-out').onclick = function () { MZ.MapUI.zoom(1 / 1.4); };
+    $('#zoom-home').onclick = function () { MZ.MapUI.focus(MZ.nat(P().nat).capital, 1.6); };
+  };
+})();

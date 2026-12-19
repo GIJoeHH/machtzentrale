@@ -1,0 +1,64 @@
+/* MACHTZENTRALE – feste Spieldaten: Einheiten, Rollen, Modi, Minister, Forschung */
+
+// Einheiten. cost = Kaufpreis (Mrd.), Unterhalt 3 % je Monat. air = fliegt, sea = nur Wasser
+MZ.UNITS = {
+  inf:    { name: 'Infanterie',        hp: 10, atk: 4, def: 3, mv: 2, rng: 1, cost: 4,  img: 'inf',    desc: 'Billig, hält Städte und Wälder.' },
+  panzer: { name: 'Kampfpanzer',       hp: 14, atk: 7, def: 6, mv: 3, rng: 1, cost: 12, img: 'panzer', desc: 'Stark gegen Infanterie. Kommt nicht über Berge.' },
+  art:    { name: 'Artillerie',        hp: 8,  atk: 7, def: 2, mv: 1, rng: 3, min: 2, cost: 10, img: 'art', desc: 'Schießt 2–3 Felder weit. Schwach im Nahkampf.' },
+  heli:   { name: 'Kampfhubschrauber', hp: 10, atk: 6, def: 3, mv: 4, rng: 1, cost: 14, air: true, img: 'heli', desc: 'Panzerjäger aus der Luft.' },
+  flak:   { name: 'Flugabwehr',        hp: 10, atk: 3, def: 4, mv: 2, rng: 2, cost: 8,  img: 'flak',   desc: 'Holt Hubschrauber und Jets vom Himmel.' },
+  jet:    { name: 'Kampfjet',          hp: 10, atk: 6, def: 4, mv: 6, rng: 1, cost: 18, air: true, img: 'jet', desc: 'Sehr schnell, greift alles an.' },
+  spez:   { name: 'Spezialeinheit',    hp: 8,  atk: 6, def: 3, mv: 3, rng: 1, cost: 10, img: 'spez',   desc: 'Getarnt in Wald und Stadt, ignoriert Gelände.' },
+  marine: { name: 'Fregatte',          hp: 16, atk: 6, def: 5, mv: 2, rng: 3, cost: 16, sea: true, img: 'marine', desc: 'Nur auf Wasser. Beschießt die Küste.' },
+  robo:   { name: 'Roboterarmee',      hp: 22, atk: 8, def: 7, mv: 2, rng: 1, cost: 26, img: 'robo', tech: 'robo', desc: 'Zukunftstechnik: fast unzerstörbar.' },
+  drohne: { name: 'Riesendrohne',      hp: 12, atk: 9, def: 4, mv: 5, rng: 2, cost: 28, air: true, img: 'drohne', tech: 'drohne', desc: 'Fliegt weit und trifft aus der Ferne.' },
+  laser:  { name: 'Weltraumlaser',     hp: 30, atk: 12, def: 9, mv: 0, rng: 99, cost: 60, img: 'laser', tech: 'laser', orbit: true, desc: 'Kreist im All und trifft jedes Feld.' }
+};
+MZ.UNIT_ORDER = ['inf', 'panzer', 'art', 'heli', 'flak', 'jet', 'spez', 'marine', 'robo', 'drohne', 'laser'];
+// Stärken und Schwächen: Faktor für den Schaden Angreifer → Ziel
+MZ.MULT = {
+  panzer: { inf: 1.5, spez: 1.3, art: 1.3, heli: 0.4, jet: 0.4, drohne: 0.4 },
+  inf:    { panzer: 0.6, robo: 0.5, heli: 0.5, jet: 0.4, drohne: 0.5 },
+  art:    { panzer: 1.4, inf: 1.1, flak: 1.2, heli: 0.2, jet: 0.1, drohne: 0.2 },
+  heli:   { panzer: 1.7, art: 1.3, flak: 0.6, jet: 0.6 },
+  flak:   { heli: 2.6, jet: 2.4, drohne: 2.4, inf: 0.7, panzer: 0.5 },
+  jet:    { heli: 1.5, jet: 1.1, art: 1.3, flak: 0.7, drohne: 1.4 },
+  spez:   { art: 1.6, flak: 1.4, inf: 1.2, heli: 0.4, jet: 0.3 },
+  marine: { inf: 1.1, art: 1.2, heli: 0.5, jet: 0.4 },
+  robo:   { inf: 1.6, panzer: 1.2, heli: 0.6, jet: 0.5 },
+  drohne: { panzer: 1.5, art: 1.5, flak: 0.8 },
+  laser:  {}
+};
+
+MZ.ROLES = {
+  kanzler: { name: 'Kanzler/in', short: 'Kanzler', icon: '🏛️', desc: 'Stark in Wirtschaft und Diplomatie. Alle vier Jahre sind Wahlen – das Volk muss dich mögen.' },
+  oberhaupt: { name: 'Staatsoberhaupt', short: 'Staatsoberhaupt', icon: '👑', desc: 'Ansehen, Propaganda und Kultur. Keine Wahlen, aber Hofintrigen und Thronanwärter.' },
+  general: { name: 'Generalinspekteur', short: 'General', icon: '🎖️', desc: 'Stark im Krieg. Du bist anfangs nicht der Chef – erst musst du die Regierung „in den Urlaub schicken“.' }
+};
+MZ.MODES = {
+  junior: { name: 'Junior', age: 'ab 11', events: 1, ap: 4, fog: false, desc: 'Drei Werte, kurze Texte, Berater-Tipps, gutmütige Gegner.' },
+  stratege: { name: 'Stratege', age: 'ab 14', events: 2, ap: 4, fog: true, desc: 'Alle fünf Werte, Geheimdienst, Intrigen, clevere Gegner.' },
+  erwachsen: { name: 'Erwachsen', age: '18+', events: 2, ap: 4, fog: true, desc: 'Gnadenlose Gegner, schwarzer Humor, härtere Folgen. Mit PIN geschützt.' }
+};
+MZ.PLAYER_COLORS = ['#f5c542', '#38c6f4', '#e8475c', '#5fd068'];
+
+// Minister: key, Ressort, Startbesetzung (mit Bild), Ersatzkandidat
+MZ.MINISTERS = [
+  { key: 'finanz', ressort: 'Finanzen', names: ['Erich Pfennigfuchs', 'Dr. Gisela Rechenschieber'], imgs: ['min_finanz1', 'min_finanz2'], bonus: 'Mehr Steuereinnahmen' },
+  { key: 'aussen', ressort: 'Äußeres', names: ['Viola Schönwetter', 'Konstantin von Plauder'], imgs: ['min_aussen1', 'min_aussen2'], bonus: 'Bessere Beziehungen' },
+  { key: 'geheim', ressort: 'Geheimdienst', names: ['„Herr X“', '„Frau Y“'], imgs: ['min_geheim1', 'min_geheim2'], bonus: 'Mehr Geheimdienstpunkte' },
+  { key: 'vert', ressort: 'Verteidigung', names: ['General a. D. Donnerhall', 'Generalin Stahlhart'], imgs: ['min_vert1', 'min_vert2'], bonus: 'Billigere Truppen' },
+  { key: 'innen', ressort: 'Inneres', names: ['Hildegard Riegel', 'Bruno Kontrolletti'], imgs: ['min_innen1', 'min_innen2'], bonus: 'Ruhigeres Volk' },
+  { key: 'wirt', ressort: 'Wirtschaft', names: ['Vanessa Profitlich', 'Tim Turbo'], imgs: ['min_wirt1', 'min_wirt2'], bonus: 'Investitionen wirken stärker' }
+];
+
+MZ.TECHS = {
+  robo:   { name: 'Roboterarmee', cost: 140, desc: 'Schaltet die Roboterarmee frei.' },
+  drohne: { name: 'Riesendrohne', cost: 200, desc: 'Schaltet die Riesendrohne frei.' },
+  laser:  { name: 'Weltraumlaser', cost: 320, needs: 'drohne', desc: 'Schaltet den Weltraumlaser frei.' },
+  mond:   { name: 'Mondbasis Omega', cost: 900, needs: 'laser', desc: 'Geheimes Großprojekt. Wer sie fertigstellt, beherrscht die Welt von oben – Sieg!' }
+};
+
+MZ.TAX = { niedrig: { f: 0.8, volk: 1.2, name: 'Niedrig' }, normal: { f: 1, volk: 0, name: 'Normal' }, hoch: { f: 1.25, volk: -1.5, name: 'Hoch' } };
+MZ.WIN_SHARE = 0.75;          // Anteil der Weltregionen für die Weltherrschaft
+MZ.ELECTION_EVERY = 48;       // Monate zwischen Wahlen (Kanzler)

@@ -1,0 +1,210 @@
+/* MACHTZENTRALE – Titel, Spieleinrichtung, Übergabe (Hotseat), Spielende, Menü/Speichern */
+(function () {
+  var UI = MZ.UI, S = MZ.Screens = {};
+  var $ = UI.$, $$ = UI.$$, esc = MZ.esc;
+
+  // ---------- Titel ----------
+  S.title = function () {
+    UI.closeAllModals();
+    UI.show('title');
+    var info = MZ.Save.info('auto');
+    var c = $('#title-btns');
+    c.innerHTML = '';
+    function btn(label, cls, fn) { var b = document.createElement('button'); b.className = 'btn big ' + (cls || ''); b.innerHTML = label; b.onclick = fn; c.appendChild(b); }
+    if (info && !info.over) btn('▶ Weiterspielen<small>' + esc(info.date) + ' · ' + esc(info.players) + '</small>', 'primary', function () { S.loadSlot('auto'); });
+    btn('★ Neues Spiel', info && !info.over ? '' : 'primary', S.setup);
+    btn('📂 Spielstand laden', '', S.loadMenu);
+    btn('❓ So wird gespielt', '', S.help);
+  };
+
+  S.loadSlot = function (slot) {
+    try { var g = MZ.Save.read(slot); if (!g) { UI.toast('Kein Spielstand gefunden.', 'warn'); return; } }
+    catch (e) { UI.toast('Spielstand defekt: ' + esc(e.message), 'bad'); return; }
+    UI.closeAllModals();
+    MZ.Game.resume();
+  };
+  S.loadMenu = function () {
+    var rows = MZ.Save.slots.map(function (s) {
+      var i = MZ.Save.info(s);
+      return '<div class="slot-row"><b>' + (s === 'auto' ? 'Automatisch' : 'Platz ' + s) + '</b><span>' + (i ? esc(i.date) + ' – ' + esc(i.players) + (i.over ? ' (beendet)' : '') : '<i>leer</i>') + '</span>' +
+        (i ? '<button class="btn small primary" data-load="' + s + '">Laden</button>' : '') + '</div>';
+    }).join('');
+    var m = UI.modal({ title: '📂 Spielstand laden', body: rows + '<div class="slot-row"><b>Datei</b><span>Gesicherten Spielstand von diesem Gerät einlesen</span><label class="btn small">Datei wählen<input type="file" accept=".json,application/json" hidden id="imp-file"></label></div>', buttons: [{ label: 'Zurück' }] });
+    $$('[data-load]', m.box).forEach(function (b) { b.onclick = function () { m.close(); S.loadSlot(b.dataset.load); }; });
+    $('#imp-file', m.box).onchange = function (e) {
+      var f = e.target.files[0]; if (!f) return;
+      var rd = new FileReader();
+      rd.onload = function () { try { MZ.Save.load(rd.result); m.close(); MZ.Game.resume(); } catch (err) { UI.toast('Datei nicht lesbar: ' + esc(err.message), 'bad'); } };
+      rd.readAsText(f);
+    };
+  };
+
+  S.help = function () {
+    UI.modal({ title: '❓ So wird gespielt', wide: true, body:
+      '<p><b>Ziel:</b> Sichere deine Macht – und erobere die Welt! Wer drei Viertel aller Regionen besitzt (oder die geheime Mondbasis fertig baut), gewinnt.</p>' +
+      '<p><b>Jeder Zug ist ein Monat.</b> Zu Beginn landen Ereigniskarten auf deinem Tisch – du entscheidest. Danach hast du <b>4 Aktionspunkte</b> für Innenpolitik, Diplomatie, Geheimdienst und Ausbau. Truppen ausheben und bewegen kostet keine Aktionspunkte, nur Geld.</p>' +
+      '<p><b>Deine Werte:</b> 👥 Volk (fällt es auf 0: Revolution), 🎩 Elite (fällt sie auf 0: Putsch), 🌍 Ansehen (wie die Welt dich sieht), 🕵️ Geheimdienst (Punkte für Agenten-Einsätze). Und: Die Staatskasse darf nicht lange im Minus sein!</p>' +
+      '<p><b>Karte:</b> Tippe auf eine deiner Regionen, um Truppen auszuheben, auszubauen oder zu bewegen. Grüne Felder: dorthin verlegen. Rote Felder: angreifen (nur bei Krieg). Zwei Finger oder Mausrad: zoomen.</p>' +
+      '<p><b>Länder gewinnen</b> geht auf drei Wegen: erobern (Hauptstadt einnehmen → ganzes Land kapituliert), aufkaufen (Firmen + Kultur → Beitritt anbieten) oder per Geheimdienst die Regierung austauschen.</p>' +
+      '<p><b>Kampf:</b> Kommandiere selbst auf dem Schlachtfeld oder lass automatisch auswerten. Panzer schlagen Infanterie, Hubschrauber jagen Panzer, Flugabwehr holt Flieger vom Himmel, Artillerie schießt aus der Ferne.</p>' +
+      '<p><b>Generalinspekteur:</b> Du startest ohne Macht. Umwirb die Truppe, bis die Elite mindestens 65 ist – dann „schickst du die Regierung in den Urlaub“.</p>' +
+      '<p><b>Mehrere Spieler:</b> Reihum am selben Gerät. Jeder spielt seinen eigenen Modus. Das Spiel speichert nach jedem Zug automatisch.</p>',
+      buttons: [{ label: 'Alles klar!', cls: 'primary' }] });
+  };
+
+  // ---------- Spieleinrichtung ----------
+  var setup = null;
+  var DEFAULT_NATS = ['deu', 'fra', 'usa', 'jpn'];
+  var FACES = ['p01', 'p02', 'p03', 'p04', 'p05', 'p06', 'p07', 'p08', 'p09', 'p10', 'p11', 'p12'];
+  function difficulty(id) { var n = MZ.MAP_NAT[id]; return n.bip >= 60 ? ['leicht', 'easy'] : n.bip >= 20 ? ['mittel', 'mid'] : ['schwer', 'hard']; }
+  S.setup = function () {
+    setup = setup || { realNames: false, players: [{ name: '', face: 'p01', role: 'kanzler', mode: 'junior', nat: 'deu' }] };
+    UI.show('setup');
+    S.renderSetup();
+  };
+  S.renderSetup = function () {
+    var el = $('#setup-body');
+    var nats = MZ.MAP.nations.slice().sort(function (a, b) { return (setup.realNames ? a.rname : a.fname).localeCompare(setup.realNames ? b.rname : b.fname, 'de'); });
+    var html = '<div class="setup-top"><div class="seg" id="pcount">' + [1, 2, 3, 4].map(function (n) { return '<button class="' + (setup.players.length === n ? 'on' : '') + '" data-n="' + n + '">' + n + ' ' + (n === 1 ? 'Spieler' : 'Spieler') + '</button>'; }).join('') + '</div>' +
+      '<label class="toggle"><input type="checkbox" id="realnames"' + (setup.realNames ? ' checked' : '') + '><span></span> Echte Ländernamen</label></div><div class="pcards">';
+    setup.players.forEach(function (p, i) {
+      html += '<div class="pcard" style="--pc:' + MZ.PLAYER_COLORS[i] + '" data-i="' + i + '">' +
+        '<div class="pc-head"><span class="pc-no">' + (i + 1) + '</span><input class="pc-name" maxlength="16" placeholder="Name" value="' + esc(p.name) + '"></div>' +
+        '<div class="pc-label">Gesicht</div><div class="faces">' + FACES.map(function (f) { return '<button class="fbtn' + (p.face === f ? ' on' : '') + '" data-face="' + f + '">' + UI.quad('player/' + f, UI.ROLE_Q[p.role], 'face') + '</button>'; }).join('') + '</div>' +
+        '<div class="pc-label">Rolle</div><div class="seg roles">' + Object.keys(MZ.ROLES).map(function (k) { var r = MZ.ROLES[k]; return '<button class="' + (p.role === k ? 'on' : '') + '" data-role="' + k + '" title="' + esc(r.desc) + '">' + r.icon + ' ' + r.short + '</button>'; }).join('') + '</div>' +
+        '<div class="pc-desc">' + esc(MZ.ROLES[p.role].desc) + '</div>' +
+        '<div class="pc-label">Modus</div><div class="seg modes">' + Object.keys(MZ.MODES).map(function (k) { var m = MZ.MODES[k]; return '<button class="' + (p.mode === k ? 'on' : '') + '" data-mode="' + k + '">' + m.name + ' <small>' + m.age + '</small></button>'; }).join('') + '</div>' +
+        '<div class="pc-desc">' + esc(MZ.MODES[p.mode].desc) + '</div>' +
+        '<div class="pc-label">Land</div><div class="natpick">' + UI.flagSvgWrap(p.nat, setup.realNames) + '<select class="pc-nat">' + nats.map(function (n) {
+          var taken = setup.players.some(function (q, j) { return j !== i && q.nat === n.id; });
+          var d = difficulty(n.id);
+          return '<option value="' + n.id + '"' + (n.id === p.nat ? ' selected' : '') + (taken ? ' disabled' : '') + '>' + esc(setup.realNames ? n.rname : n.fname) + ' – ' + d[0] + '</option>';
+        }).join('') + '</select></div>' +
+        '<div class="pc-desc">' + natDesc(p.nat) + '</div></div>';
+    });
+    html += '</div>';
+    el.innerHTML = html;
+    $$('#pcount button', el).forEach(function (b) { b.onclick = function () {
+      var n = +b.dataset.n;
+      while (setup.players.length < n) { var i = setup.players.length; var nat = DEFAULT_NATS.filter(function (x) { return !setup.players.some(function (q) { return q.nat === x; }); })[0]; setup.players.push({ name: '', face: FACES[(i * 3) % 12], role: 'kanzler', mode: 'stratege', nat: nat }); }
+      setup.players.length = n; S.renderSetup();
+    }; });
+    $('#realnames', el).onchange = function (e) { setup.realNames = e.target.checked; S.renderSetup(); };
+    $$('.pcard', el).forEach(function (card) {
+      var p = setup.players[+card.dataset.i];
+      $('.pc-name', card).oninput = function (e) { p.name = e.target.value; };
+      $$('[data-face]', card).forEach(function (b) { b.onclick = function () { p.face = b.dataset.face; S.renderSetup(); }; });
+      $$('[data-role]', card).forEach(function (b) { b.onclick = function () { p.role = b.dataset.role; S.renderSetup(); }; });
+      $$('[data-mode]', card).forEach(function (b) { b.onclick = function () {
+        var m = b.dataset.mode;
+        if (m === 'erwachsen' && p.mode !== 'erwachsen') S.askPin(function () { p.mode = m; S.renderSetup(); });
+        else { p.mode = m; S.renderSetup(); }
+      }; });
+      $('.pc-nat', card).onchange = function (e) { p.nat = e.target.value; S.renderSetup(); };
+    });
+  };
+  UI.flagSvgWrap = function (id, real) { var m = MZ.MAP_NAT[id]; return '<span class="flag big">' + UI.flagSvg(real ? m.flagR : m.flagF, m.color) + '</span>'; };
+  function natDesc(id) {
+    var n = MZ.MAP_NAT[id], d = difficulty(id);
+    return '<span class="diff ' + d[1] + '">' + d[0] + '</span> ' + n.nreg + ' Regionen · Staatschef bisher: ' + esc(n.leader) + (setup.realNames ? '' : ' <i>(' + esc(n.rname) + ')</i>');
+  }
+  // PIN für den Erwachsenenmodus: fest im Spiel, schaltet das verschlüsselte 18+-Paket frei
+  S.askPin = function (onOk, title, onCancel) {
+    if (!MZ.Paket.vorhanden()) { UI.toast('Der Erwachsenenmodus ist in dieser Version nicht verfügbar.', 'warn'); if (onCancel) onCancel(); return; }
+    var busy = false, fehler = 0;
+    var m = UI.modal({ title: title || '🔒 PIN eingeben', noClose: !!onCancel,
+      body: '<p>Der Erwachsenenmodus ist geschützt.</p><input type="password" inputmode="numeric" class="pin" id="pin1" maxlength="16" placeholder="PIN" autocomplete="off"><p class="muted small" id="pin-st"></p>',
+      buttons: [{ label: 'Abbrechen', onClick: function () { if (onCancel) setTimeout(onCancel, 0); } }, { label: 'OK', cls: 'primary', onClick: function (box, close) {
+        if (busy) return true;
+        busy = true; $('#pin-st', box).textContent = 'Prüfe …';
+        MZ.Paket.oeffnen($('#pin1', box).value).then(function (ok) {
+          if (ok) { close(); onOk(); return; }
+          fehler++;
+          // nach Fehlversuchen etwas warten lassen
+          setTimeout(function () { busy = false; $('#pin-st', box).textContent = 'Falsche PIN.'; $('#pin1', box).value = ''; $('#pin1', box).focus(); }, Math.min(8000, 400 * fehler * fehler));
+        });
+        return true;
+      } }] });
+    setTimeout(function () { var i = $('#pin1', m.box); if (i) i.focus(); }, 50);
+    m.box.addEventListener('keydown', function (e) { if (e.key === 'Enter') { var b = m.box.querySelector('.modal-btns .primary'); if (b) b.click(); } });
+  };
+  S.startGame = function () {
+    var names = {};
+    for (var i = 0; i < setup.players.length; i++) {
+      var p = setup.players[i];
+      if (!p.name.trim()) p.name = 'Spieler ' + (i + 1);
+      if (names[p.nat]) { UI.toast('Zwei Spieler haben dasselbe Land gewählt.', 'warn'); return; }
+      names[p.nat] = 1;
+    }
+    MZ.E.newGame({ players: MZ.clone(setup.players), realNames: setup.realNames });
+    MZ.Save.autosave();
+    MZ.Game.beginTurn(true);
+  };
+
+  // ---------- Übergabe an den nächsten Spieler ----------
+  S.handover = function (p, onReady) {
+    UI.closeAllModals();
+    UI.show('handover');
+    var el = $('#handover-body');
+    el.innerHTML = '<div class="ho-card" style="--pc:' + p.color + '">' + UI.playerFace(p, 'xl') +
+      '<div class="ho-txt"><small>' + MZ.dateStr(MZ.G.turn) + '</small><h1>' + esc(p.name) + ' ist dran</h1><p>' + UI.flag(p.nat) + ' ' + esc(MZ.natName(p.nat)) + ' · ' + MZ.ROLES[p.role].name + ' · ' + MZ.MODES[p.mode].name + '</p>' +
+      '<p class="muted">Alle anderen: kurz wegschauen!</p><button class="btn big primary" id="ho-go">Bereit – los geht’s</button></div></div>';
+    $('#ho-go').onclick = function () {
+      if (p.mode === 'erwachsen') S.askPin(onReady, '🔒 Zug für ' + esc(p.name) + ' (18+)');
+      else onReady();
+    };
+  };
+
+  // ---------- Spielende ----------
+  var END_IMG = { revolution: 'end_revolution', abwahl: 'end_revolution', bankrott: 'end_revolution', skandal: 'end_revolution', putsch: 'end_putsch', erobert: 'end_putsch' };
+  var END_TITLE = { revolution: 'Revolution!', abwahl: 'Abgewählt!', bankrott: 'Staatsbankrott!', skandal: 'Rücktritt!', putsch: 'Putsch!', erobert: 'Erobert!' };
+  var END_TEXT = {
+    revolution: 'Das Volk hat genug. Die Menge stürmt den Palast, und du verlässt das Land durch den Hinterausgang – im Wäschekorb.',
+    abwahl: 'Die Wähler haben gesprochen. Du räumst dein Büro und schreibst ab jetzt Memoiren.',
+    bankrott: 'Die Staatskasse ist leer, die Gläubiger stehen vor der Tür. Sogar der Dienstwagen wird gepfändet.',
+    skandal: 'Ein Skandal zu viel. Du trittst „aus persönlichen Gründen“ zurück.',
+    putsch: 'Panzer vor dem Palast, Generäle im Fernsehen. Du wirst „in den wohlverdienten Ruhestand“ geschickt.',
+    erobert: 'Dein Land ist gefallen. Die Sieger hissen ihre Flagge auf deinem Regierungssitz.'
+  };
+  S.playerOut = function (p, onDone) {
+    var r = p.outReason;
+    UI.modal({ cls: 'ending', noClose: true, body: '<div class="end-img" style="background-image:url(' + UI.img('endings/' + END_IMG[r]) + ')"></div><h1>' + END_TITLE[r] + '</h1><p>' + esc(p.name) + ' (' + esc(MZ.natName(p.nat)) + '): ' + END_TEXT[r] + '</p>' + statsHtml(p),
+      buttons: [{ label: MZ.G.over ? 'Zum Ergebnis' : 'Weiter', cls: 'primary', onClick: function () { onDone(); } }] });
+  };
+  function statsHtml(p) {
+    return '<div class="end-stats"><span>📅 ' + (p.outTurn !== undefined ? p.outTurn : MZ.G.turn) + ' Monate</span><span>🗺️ ' + MZ.natRegions(p.nat).length + ' Regionen</span><span>⚔️ ' + p.stats.battlesWon + ' Siege / ' + p.stats.battlesLost + ' Niederlagen</span><span>🌍 ' + p.stats.annexed + ' Länder angeschlossen</span></div>';
+  }
+  S.gameOver = function () {
+    var G = MZ.G; MZ.Save.write('auto');
+    UI.closeAllModals(); UI.show('ending');
+    var el = $('#ending-body');
+    if (G.winner) {
+      var p = G.players[G.winner.idx], partner = G.winner.partner !== null ? G.players[G.winner.partner] : null;
+      var how = { welt: 'Drei Viertel der Welt gehören dir. Überall hängt dein Porträt, die Nationalhymne wird in 40 Sprachen gesungen.', mond: 'Die Mondbasis Omega ist fertig. Von dort oben blickst du auf eine Welt, die dir zu Füßen liegt.', team: 'Gemeinsam habt ihr die Welt aufgeteilt. Jetzt müsst ihr euch nur noch einigen, wer den größeren Thron bekommt.' }[G.winner.how];
+      el.innerHTML = '<div class="end-hero" style="background-image:url(' + UI.img('endings/end_weltherrschaft') + ')"></div><div class="end-box">' + UI.playerFace(p, 'xl', true) + (partner ? UI.playerFace(partner, 'xl', true) : '') +
+        '<h1>WELTHERRSCHAFT!</h1><h2>' + esc(p.name) + (partner ? ' & ' + esc(partner.name) : '') + '</h2><p>' + how + '</p>' + statsHtml(p) + '<p class="muted">' + MZ.dateStr(G.turn) + ' – nach ' + G.turn + ' Monaten</p><button class="btn big primary" id="end-title">Zum Hauptmenü</button></div>';
+    } else {
+      var last = G.players.slice().sort(function (a, b) { return (b.outTurn || 0) - (a.outTurn || 0); })[0];
+      el.innerHTML = '<div class="end-hero" style="background-image:url(' + UI.img('endings/' + END_IMG[last.outReason]) + ')"></div><div class="end-box"><h1>Spiel vorbei</h1><p>Niemand hat die Weltherrschaft errungen. Die Welt atmet auf.</p>' +
+        G.players.map(function (q) { return '<p>' + esc(q.name) + ': ' + END_TITLE[q.outReason] + '</p>'; }).join('') + '<button class="btn big primary" id="end-title">Zum Hauptmenü</button></div>';
+    }
+    $('#end-title').onclick = function () { MZ.Save.remove('auto'); S.title(); };
+  };
+
+  // ---------- Menü im Spiel ----------
+  S.menu = function () {
+    var rows = MZ.Save.slots.filter(function (s) { return s !== 'auto'; }).map(function (s) {
+      var i = MZ.Save.info(s);
+      return '<div class="slot-row"><b>Platz ' + s + '</b><span>' + (i ? esc(i.date) + ' – ' + esc(i.players) : '<i>leer</i>') + '</span><button class="btn small" data-save="' + s + '">Speichern</button>' + (i ? '<button class="btn small" data-load="' + s + '">Laden</button>' : '') + '</div>';
+    }).join('');
+    var m = UI.modal({ title: '☰ Menü', wide: true, body:
+      '<h3>Speichern</h3><p class="muted">Das Spiel speichert nach jedem Zug automatisch.</p>' + rows +
+      '<div class="slot-row"><b>Datei</b><span>Spielstand als Datei sichern (z. B. für ein anderes Gerät)</span><button class="btn small" id="m-exp">Exportieren</button></div>' +
+      '<h3>Anzeige</h3><label class="toggle"><input type="checkbox" id="m-real"' + (MZ.G.realNames ? ' checked' : '') + '><span></span> Echte Ländernamen</label>',
+      buttons: [{ label: '❓ Hilfe', onClick: function () { S.help(); return true; } }, { label: '🏠 Hauptmenü', onClick: function () { MZ.Save.autosave(); S.title(); } }, { label: 'Weiterspielen', cls: 'primary' }] });
+    $$('[data-save]', m.box).forEach(function (b) { b.onclick = function () { if (MZ.Save.write(b.dataset.save)) { UI.toast('Gespeichert auf Platz ' + b.dataset.save + '.', 'good'); m.close(); S.menu(); } else UI.toast('Speichern fehlgeschlagen (Speicher voll?).', 'bad'); }; });
+    $$('[data-load]', m.box).forEach(function (b) { b.onclick = function () { UI.confirm('Laden?', 'Der aktuelle Stand wird durch Platz ' + b.dataset.load + ' ersetzt.', 'Laden', function () { UI.closeAllModals(); S.loadSlot(b.dataset.load); }); }; });
+    $('#m-exp', m.box).onclick = function () { MZ.Save.exportFile(); };
+    $('#m-real', m.box).onchange = function (e) { MZ.G.realNames = e.target.checked; MZ.MapUI.dirty(); MZ.Game.refresh(); };
+  };
+})();

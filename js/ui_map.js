@@ -20,15 +20,16 @@
         centers[reg.id] = best;
       });
     }
-    base = document.createElement('canvas');
+    base = {};   // nur noch die Maße der Weltkarte
     base.width = Math.ceil((MZ.MAP.cols + 1) * HW); base.height = Math.ceil(MZ.MAP.rows * RH + 2 * S);
-    baseCtx = base.getContext('2d');
-    ['map/map_ozean'].forEach(function (k) { var im = new Image(); im.src = MZ.UI.img(k); im.onload = function () { dirty = true; M.draw(); }; imgs[k] = im; });
+    ['map/map_ozean'].forEach(function (k) { var im = new Image(); im.src = MZ.UI.img(k); im.onload = function () { M.draw(); }; imgs[k] = im; });
     MZ.UNIT_ORDER.filter(function (k) { return ['robo', 'drohne', 'laser'].indexOf(k) < 0; }).forEach(function (k) { var im = new Image(); im.src = MZ.UI.img('units/u_' + MZ.UNITS[k].img); imgs['u_' + k] = im; im.onload = function () { M.draw(); }; });
     bindInput();
     M.resize();
   };
   M.dirty = function () { dirty = true; };
+  var rafId = 0;
+  M.req = function () { if (rafId) return; rafId = (window.requestAnimationFrame || setTimeout)(function () { rafId = 0; M.draw(); }); };
   M.resize = function () {
     if (!canvas) return;
     var r = canvas.parentNode.getBoundingClientRect();
@@ -94,57 +95,29 @@
   // Kante i des Hexagons (gleiche Reihenfolge wie nbs): Ecken i-1 … i
   var EDGE = [[5, 0], [0, 1], [1, 2], [2, 3], [3, 4], [4, 5]];
   function corner(x, y, i) { var a = Math.PI / 180 * (60 * i - 30); return [x + S * Math.cos(a), y + S * Math.sin(a)]; }
+  // Zeichendaten: Zellen nach Farbe gruppiert, Grenzen als Linienlisten [x1,y1,x2,y2,…]
+  var cache = null;
   function renderBase() {
-    var b = baseCtx, G = MZ.G;
-    b.clearRect(0, 0, base.width, base.height);
-    var oc = imgs['map/map_ozean'];
-    if (oc && oc.complete && oc.naturalWidth) b.drawImage(oc, 0, 0, base.width, base.height);
-    else { b.fillStyle = '#0b1a30'; b.fillRect(0, 0, base.width, base.height); }
-    // Zellen
+    var G = MZ.G, groups = {}, unrest = [], coast = [], regL = [], natL = [], pl = {};
+    function seg(arr, p, i) { var e = EDGE[i], a = corner(p[0], p[1], e[0]), c = corner(p[0], p[1], e[1]); arr.push(a[0], a[1], c[0], c[1]); }
+    G.players.forEach(function (q) { if (!q.out) pl[q.nat] = { col: q.color, segs: [] }; });
     cells.forEach(function (cl) {
-      var p = cpos(cl[0], cl[1]), r = G.regions[cl[2]];
-      hexPath(b, p[0], p[1], S + 0.6);
-      b.fillStyle = ownerColor(r.owner);
-      b.globalAlpha = MZ.playerOfNat(r.owner) ? 0.92 : 0.72;
-      b.fill();
-    });
-    b.globalAlpha = 1;
-    // Unruhe-Schraffur
-    cells.forEach(function (cl) { var r = G.regions[cl[2]]; if (r.unrest > 30) { var p = cpos(cl[0], cl[1]); b.fillStyle = 'rgba(0,0,0,0.25)'; if ((cl[0] + cl[1]) % 2) { hexPath(b, p[0], p[1], S * 0.5); b.fill(); } } });
-    // Grenzen
-    var regLines = [], natLines = [], coast = [];
-    cells.forEach(function (cl) {
-      var p = cpos(cl[0], cl[1]), my = G.regions[cl[2]];
+      var p = cpos(cl[0], cl[1]), my = G.regions[cl[2]], col = ownerColor(my.owner), human = !!MZ.playerOfNat(my.owner), key = col + (human ? '|1' : '|0');
+      (groups[key] = groups[key] || { col: col, alpha: human ? 0.95 : 0.8, pts: [] }).pts.push(p[0], p[1]);
+      if (my.unrest > 30 && (cl[0] + cl[1]) % 2) unrest.push(p[0], p[1]);
       nbs(cl[0], cl[1]).forEach(function (nb, i) {
-        if (nb[1] < 0 || nb[1] >= MZ.MAP.rows) return;
-        var o = cellReg[nb[0] * 1000 + nb[1]];
-        var e = EDGE[i], a = corner(p[0], p[1], e[0]), c = corner(p[0], p[1], e[1]);
-        if (o === undefined) coast.push([a, c]);
-        else if (o !== cl[2]) { if (G.regions[o].owner !== my.owner) natLines.push([a, c]); else regLines.push([a, c]); }
+        var o = nb[1] < 0 || nb[1] >= MZ.MAP.rows ? undefined : cellReg[nb[0] * 1000 + nb[1]];
+        if (o === undefined) seg(coast, p, i);
+        else if (o !== cl[2]) { if (G.regions[o].owner !== my.owner) seg(natL, p, i); else seg(regL, p, i); }
+        if (pl[my.owner] && (o === undefined || G.regions[o].owner !== my.owner)) seg(pl[my.owner].segs, p, i);
       });
     });
-    function stroke(lines, col, w) { b.beginPath(); lines.forEach(function (l) { b.moveTo(l[0][0], l[0][1]); b.lineTo(l[1][0], l[1][1]); }); b.strokeStyle = col; b.lineWidth = w; b.stroke(); }
-    stroke(coast, 'rgba(56,198,244,0.55)', 1.2);
-    stroke(regLines, 'rgba(10,18,32,0.55)', 0.8);
-    stroke(natLines, 'rgba(217,164,65,0.95)', 1.6);
-    // Reiche der Spieler: leuchtender Rand in Spielerfarbe
-    G.players.forEach(function (pl) {
-      if (pl.out) return;
-      var lines = [];
-      cells.forEach(function (cl) {
-        if (G.regions[cl[2]].owner !== pl.nat) return;
-        var p = cpos(cl[0], cl[1]);
-        nbs(cl[0], cl[1]).forEach(function (nb, i) {
-          var o = nb[1] < 0 || nb[1] >= MZ.MAP.rows ? undefined : cellReg[nb[0] * 1000 + nb[1]];
-          if (o !== undefined && G.regions[o].owner === pl.nat) return;
-          var e = EDGE[i]; lines.push([corner(p[0], p[1], e[0]), corner(p[0], p[1], e[1])]);
-        });
-      });
-      b.save(); b.shadowColor = pl.color; b.shadowBlur = 6; stroke(lines, pl.color, 2.6); b.restore();
-      stroke(lines, 'rgba(255,255,255,0.8)', 0.7);
-    });
+    cache = { groups: Object.keys(groups).map(function (k) { return groups[k]; }), unrest: unrest, coast: coast, regL: regL, natL: natL, players: Object.keys(pl).map(function (k) { return pl[k]; }) };
     dirty = false;
   }
+  // Sechseck-Ecken (spitze Oberseite) für einen Radius
+  function hexOff(rr) { var o = []; for (var i = 0; i < 6; i++) { var a = Math.PI / 180 * (60 * i - 30); o.push(rr * Math.cos(a), rr * Math.sin(a)); } return o; }
+  var HEX_IN = hexOff(S - 0.45), HEX_HALF = hexOff(S * 0.5);
 
   M.draw = function () {
     if (!ctx || !MZ.G) return;
@@ -154,12 +127,43 @@
     ctx.fillStyle = '#081221'; ctx.fillRect(0, 0, w, h);
     ctx.setTransform(dpr * view.z, 0, 0, dpr * view.z, -view.x * dpr, -view.y * dpr);
     ctx.imageSmoothingEnabled = true;
-    ctx.drawImage(base, 0, 0);
+    var oc = imgs['map/map_ozean'];
+    if (oc && oc.complete && oc.naturalWidth) ctx.drawImage(oc, 0, 0, base.width, base.height);
+    // sichtbarer Weltausschnitt (mit Rand)
+    var zz = view.z, x0 = view.x / zz - 2 * S, y0 = view.y / zz - 2 * S, x1 = (view.x + w / dpr) / zz + 2 * S, y1 = (view.y + h / dpr) / zz + 2 * S;
+    function fillHexes(pts, off) {
+      ctx.beginPath();
+      for (var i = 0; i < pts.length; i += 2) {
+        var x = pts[i], y = pts[i + 1]; if (x < x0 || x > x1 || y < y0 || y > y1) continue;
+        ctx.moveTo(x + off[0], y + off[1]); ctx.lineTo(x + off[2], y + off[3]); ctx.lineTo(x + off[4], y + off[5]);
+        ctx.lineTo(x + off[6], y + off[7]); ctx.lineTo(x + off[8], y + off[9]); ctx.lineTo(x + off[10], y + off[11]); ctx.closePath();
+      }
+      ctx.fill();
+    }
+    function strokeSegs(arr, col, px) {
+      ctx.beginPath();
+      for (var i = 0; i < arr.length; i += 4) { var x = arr[i], y = arr[i + 1]; if (x < x0 || x > x1 || y < y0 || y > y1) continue; ctx.moveTo(x, y); ctx.lineTo(arr[i + 2], arr[i + 3]); }
+      ctx.strokeStyle = col; ctx.lineWidth = px / zz; ctx.stroke();
+    }
+    // Linienstärke in Bildschirmpunkten: herausgezoomt dünner, hineingezoomt etwas kräftiger
+    var lw = MZ.clamp(zz / 1.2, 0.45, 1.4);
+    cache.groups.forEach(function (g) { ctx.globalAlpha = g.alpha; ctx.fillStyle = g.col; fillHexes(g.pts, HEX_IN); });
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = 'rgba(0,0,0,0.28)'; fillHexes(cache.unrest, HEX_HALF);
+    ctx.lineCap = 'round';
+    strokeSegs(cache.coast, 'rgba(56,198,244,0.65)', 1.3 * lw);
+    if (zz > 0.7) strokeSegs(cache.regL, 'rgba(255,255,255,0.55)', 1.3 * lw);
+    strokeSegs(cache.natL, 'rgba(217,164,65,0.95)', 1.8 * lw);
+    cache.players.forEach(function (q) {
+      ctx.globalAlpha = 0.35; strokeSegs(q.segs, q.col, 7 * lw); ctx.globalAlpha = 1;
+      strokeSegs(q.segs, q.col, 2.8 * lw); strokeSegs(q.segs, 'rgba(255,255,255,0.85)', 0.9 * lw);
+    });
     var G = MZ.G, p = MZ.curP();
     // Auswahl und Ziele hervorheben
     function outlineRegion(rid, col, fill) {
       var reg = MZ.MAP.regions[rid];
-      reg.cells.forEach(function (k) { var c = Math.floor(k / 1000), r = k % 1000, q = cpos(c, r); hexPath(ctx, q[0], q[1], S); ctx.fillStyle = fill; ctx.fill(); });
+      var pts = []; reg.cells.forEach(function (k) { var q = cpos(Math.floor(k / 1000), k % 1000); pts.push(q[0], q[1]); });
+      ctx.fillStyle = fill; fillHexes(pts, HEX_IN);
     }
     function regionEdge(rid, col, w) {
       var reg = MZ.MAP.regions[rid]; ctx.beginPath();
@@ -224,7 +228,7 @@
   };
   function label(t, x, y, fs) {
     ctx.font = '600 ' + fs + 'px system-ui, sans-serif';
-    ctx.lineWidth = fs * 0.28; ctx.strokeStyle = 'rgba(6,10,20,0.85)'; ctx.strokeText(t, x, y);
+    ctx.lineJoin = 'round'; ctx.lineWidth = fs * 0.28; ctx.strokeStyle = 'rgba(6,10,20,0.85)'; ctx.strokeText(t, x, y); ctx.lineJoin = 'miter';
     ctx.fillStyle = '#eaf6ff'; ctx.fillText(t, x, y);
   }
   function arrow(A, B, col) {
@@ -260,7 +264,7 @@
     var rect = canvas.getBoundingClientRect(), px = cx - rect.left, py = cy - rect.top;
     var wx = (px + view.x) / view.z, wy = (py + view.y) / view.z;
     view.z *= f; clampView();
-    view.x = wx * view.z - px; view.y = wy * view.z - py; clampView(); M.draw();
+    view.x = wx * view.z - px; view.y = wy * view.z - py; clampView(); M.req();
   }
   M.zoom = function (f) { var r = canvas.getBoundingClientRect(); zoomAt(f, r.left + r.width / 2, r.top + r.height / 2); };
   function bindInput() {
@@ -271,7 +275,7 @@
       if (pinch) return;
       if (!drag || drag.id !== e.pointerId) return;
       var dx = e.clientX - drag.x, dy = e.clientY - drag.y; moved = Math.max(moved, Math.abs(dx) + Math.abs(dy));
-      if (moved > 4) { view.x = drag.vx - dx; view.y = drag.vy - dy; clampView(); M.draw(); }
+      if (moved > 4) { view.x = drag.vx - dx; view.y = drag.vy - dy; clampView(); M.req(); }
     });
     canvas.addEventListener('pointerup', function (e) {
       if (drag && moved <= 6 && !pinch) { var rid = pick(e.clientX, e.clientY); if (onSelect) onSelect(rid); }

@@ -23,7 +23,7 @@
     base = {};   // nur noch die Maße der Weltkarte
     base.width = Math.ceil((MZ.MAP.cols + 1) * HW); base.height = Math.ceil(MZ.MAP.rows * RH + 2 * S);
     ['map/map_ozean'].forEach(function (k) { var im = new Image(); im.src = MZ.UI.img(k); im.onload = function () { M.draw(); }; imgs[k] = im; });
-    MZ.UNIT_ORDER.filter(function (k) { return ['robo', 'drohne', 'laser'].indexOf(k) < 0; }).forEach(function (k) { var im = new Image(); im.src = MZ.UI.img('units/u_' + MZ.UNITS[k].img); imgs['u_' + k] = im; im.onload = function () { M.draw(); }; });
+    MZ.UNIT_ORDER.forEach(function (k) { var im = new Image(); im.src = MZ.UI.img('units/u_' + MZ.UNITS[k].img); imgs['u_' + k] = im; im.onload = function () { M.draw(); }; });
     bindInput();
     M.resize();
   };

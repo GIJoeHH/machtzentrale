@@ -66,13 +66,9 @@
   };
   UI.unitImg = function (type, cls) {
     var d = MZ.UNITS[type];
-    var emoji = { robo: '🤖', drohne: '🛸', laser: '🛰️' }[type];
-    if (emoji) return '<span class="ustone emoji ' + (cls || '') + '">' + emoji + '</span>';
     return '<img class="ustone ' + (cls || '') + '" src="' + UI.img('units/u_' + d.img) + '" alt="' + d.name + '">';
   };
   UI.unitCard = function (type) {
-    var emoji = { robo: '🤖', drohne: '🛸', laser: '🛰️' }[type];
-    if (emoji) return '<div class="ucard emoji">' + emoji + '</div>';
     return '<div class="ucard" style="background-image:url(' + UI.img('units/uc_' + MZ.UNITS[type].img) + ')"></div>';
   };
 

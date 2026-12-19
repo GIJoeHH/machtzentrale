@@ -1,5 +1,5 @@
 /* MACHTZENTRALE – Service Worker für den Offline-Betrieb (automatisch erzeugt von web/deploy.sh, nicht von Hand ändern) */
-const VERSION = 'e35990dc76';
+const VERSION = '4bb4d07329';
 const CACHE = 'mz-' + VERSION;
 const MEDIA_CACHE = 'mz-media';
 const CORE = [
@@ -42,11 +42,17 @@ const MEDIA = {
   './img/bg/schlacht_rahmen.jpg': '87762d7340c5',
   './img/bg/thronsaal.jpg': '26b367d891b7',
   './img/cabinet/min_aussen1.jpg': '1891f00db249',
+  './img/cabinet/min_aussen2.jpg': '520330118b0b',
   './img/cabinet/min_finanz1.jpg': 'dc8e4f30fb96',
+  './img/cabinet/min_finanz2.jpg': '7600c31966ab',
   './img/cabinet/min_geheim1.jpg': '24ecb464e488',
+  './img/cabinet/min_geheim2.jpg': '32a0c02aa84a',
   './img/cabinet/min_innen1.jpg': 'b03e127653b7',
+  './img/cabinet/min_innen2.jpg': '2853bd0e96d0',
   './img/cabinet/min_vert1.jpg': '2681df871382',
+  './img/cabinet/min_vert2.jpg': '288ca472981c',
   './img/cabinet/min_wirt1.jpg': '6ccc71d24bb1',
+  './img/cabinet/min_wirt2.jpg': '106ef393eccb',
   './img/endings/end_putsch.jpg': '999dae9ebb9d',
   './img/endings/end_revolution.jpg': '389aaa96af52',
   './img/endings/end_weltherrschaft.jpg': '5bfcc23209af',
@@ -97,20 +103,26 @@ const MEDIA = {
   './img/title/logo.jpg': 'ad585904bf28',
   './img/title/title_bg.jpg': '3e6b0e4f4c5d',
   './img/units/u_art.jpg': '5fbc3705d182',
+  './img/units/u_drohne.jpg': 'f8a2a67dc845',
   './img/units/u_flak.jpg': '712b2ed40c4e',
   './img/units/u_heli.jpg': 'a4224a4459f8',
   './img/units/u_inf.jpg': '6d376ea8a05e',
   './img/units/u_jet.jpg': 'f351bb92e6d6',
+  './img/units/u_laser.jpg': '68171867e020',
   './img/units/u_marine.jpg': 'f0ac893537fc',
   './img/units/u_panzer.jpg': '4f4df6e37093',
+  './img/units/u_robo.jpg': '5da90354180d',
   './img/units/u_spez.jpg': '3e845b06ac8e',
   './img/units/uc_art.jpg': '56c72b2849e2',
+  './img/units/uc_drohne.jpg': 'c8426fa5ca76',
   './img/units/uc_flak.jpg': 'cf1f209b9e5e',
   './img/units/uc_heli.jpg': '43249a602167',
   './img/units/uc_inf.jpg': '3f98d2967906',
   './img/units/uc_jet.jpg': 'b45076623375',
+  './img/units/uc_laser.jpg': '0809fa0645ed',
   './img/units/uc_marine.jpg': 'eb07b39cfb40',
   './img/units/uc_panzer.jpg': '15aae7ea8896',
+  './img/units/uc_robo.jpg': '8e01f5e6a42b',
   './img/units/uc_spez.jpg': '6bb02756627d',
 };
 const BASE = new URL(self.registration.scope).pathname;

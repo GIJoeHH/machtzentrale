@@ -487,7 +487,7 @@
     var h = roomHead('geheimdienst', '🔬 Forschung') + '<p>Forschungspunkte kommen jeden Monat von allein – mit „Forschung fördern“ (im ' + (p.role === 'oberhaupt' ? 'Thronsaal' : p.role === 'general' ? 'Bunker' : 'Kanzleramt') + ') geht es schneller.</p><div class="techs">';
     Object.keys(MZ.TECHS).forEach(function (k) {
       var t = MZ.TECHS[k], done = r.done.indexOf(k) >= 0, avail = !done && (!t.needs || r.done.indexOf(t.needs) >= 0);
-      var icon = { robo: '🤖', drohne: '🛸', laser: '🛰️', mond: '🌕' }[k];
+      var icon = MZ.UNITS[k] ? UI.unitImg(k, 'tech-img') : '🌕';
       h += '<div class="tech' + (done ? ' done' : r.cur === k ? ' cur' : avail ? '' : ' locked') + '"><span class="ti">' + icon + '</span><div><b>' + t.name + '</b><small>' + t.desc + '</small>' +
         (done ? '<em class="good">✔ erforscht</em>' : r.cur === k ? UI.bar(r.pts, t.cost, '#38c6f4') + '<em>' + Math.round(r.pts) + ' / ' + t.cost + '</em>' : avail ? '<button class="btn small" data-t="' + k + '">Als Nächstes erforschen</button>' : '<em class="muted">🔒 braucht ' + MZ.TECHS[t.needs].name + '</em>') + '</div></div>';
     });

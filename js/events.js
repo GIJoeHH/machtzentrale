@@ -3,7 +3,7 @@
   var EV = MZ.EV = {};
   var E = MZ.E;
   MZ.minName = function (p, key) { var m = E.minister(p, key), d = MZ.MINISTERS.filter(function (x) { return x.key === key; })[0]; return d.names[m ? m.alt : 0]; };
-  MZ.minImg = function (p, key) { var m = E.minister(p, key), d = MZ.MINISTERS.filter(function (x) { return x.key === key; })[0]; return m && m.alt ? null : d.imgs[0]; };
+  MZ.minImg = function (p, key) { var m = E.minister(p, key), d = MZ.MINISTERS.filter(function (x) { return x.key === key; })[0]; return d.imgs[m && m.alt ? 1 : 0]; };
 
   // who: Minister, der die Karte vorträgt (Gesicht), mood: 0 neutral, 1 zufrieden, 2 wütend, 3 panisch
   EV.LIST = [

@@ -5,7 +5,7 @@
   --r: 12px; --safe-t: env(safe-area-inset-top, 0px); --safe-b: env(safe-area-inset-bottom, 0px);
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow: hidden; overscroll-behavior: none; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow: hidden; overscroll-behavior: none; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 button { font: inherit; color: inherit; cursor: pointer; }
 input, select { font: inherit; }
 h1, h2, h3, h4 { margin: 0 0 .4em; line-height: 1.15; }
@@ -327,7 +327,8 @@ table.world tr.me { background: rgba(217,164,65,.15); }
 /* Schmale Bildschirme (Handy, iPad hochkant) */
 @media (max-width: 900px) {
   #mapwrap { flex-direction: column; padding: 6px; }
-  .side { width: auto; max-height: 38vh; }
+  .side { width: auto; max-height: 30vh; flex: 0 1 auto; }
+  .map-frame { flex: 1 1 auto; min-height: 42vh; }
   #mapwrap.mapfull.has-sel .side { left: 14px; right: 14px; bottom: 14px; width: auto; max-height: 52%; }
   .tb-share { display: none; }
   .stat .sv { width: 40px; }
@@ -341,8 +342,17 @@ table.world tr.me { background: rgba(217,164,65,.15); }
   #dock button span { font-size: .85em; }
 }
 @media (max-width: 600px) {
-  .tb-player div { display: none; }
-  .stat { font-size: .9em; gap: 3px; }
+  .tb-player { display: none; }
+  /* Kopfleiste kompakt: Datum | Werte in einer Zeile | Menü */
+  #topbar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; padding: calc(4px + var(--safe-t)) 8px 4px; }
+  .tb-date { font-size: .85em; padding: .25em .5em; }
+  .tb-stats { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 10px; }
+  .stat { font-size: .82em; gap: 3px; }
+  .stat .sv { width: auto; }
+  .stat .sv .bar { display: none; }
+  .stat.money small { display: none; }
+  .stat.ap i { width: 9px; height: 9px; }
+  #btn-menu { padding: 6px 10px; }
   #dock { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; overflow: visible; }
   #dock button { min-width: 0; padding: 4px 2px; }
   #dock button.end { min-width: 0; }

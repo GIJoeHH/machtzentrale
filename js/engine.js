@@ -1,5 +1,11 @@
 /* MACHTZENTRALE – Spiel-Engine: Spielstand, Wirtschaft, Aktionen, Monatsablauf, Gegner-KI */
 (function () {
+  // Offensichtliche Geländefehler der erzeugten Karte korrigieren (Hamburg ist kein Gebirge …)
+  (function () {
+    var FIX = { 'Hamburg': 'flach', 'Dublin': 'flach', 'Minneapolis': 'flach', 'Asunción': 'flach', 'Córdoba': 'flach', 'Kano': 'flach',
+      'Stockholm': 'wald', 'Sydney': 'flach', 'Cairns': 'wald', 'Mexiko-Stadt': 'berg' };
+    if (MZ.MAP) MZ.MAP.regions.forEach(function (r) { if (FIX[r.name]) r.terrain = FIX[r.name]; });
+  })();
   var E = MZ.E = {};
 
   // ---------- Zugriff ----------

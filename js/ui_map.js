@@ -32,12 +32,18 @@
   M.resize = function () {
     if (!canvas) return;
     var r = canvas.parentNode.getBoundingClientRect();
+    if (r.width < 20 || r.height < 20) return;          // Karte gerade unsichtbar
+    var ow = canvas.width / dpr, oh = canvas.height / dpr;
+    // Weltpunkt in der Bildmitte merken, damit die Karte beim Umbauen nicht wegrutscht
+    var cx = view.init && ow > 10 ? (view.x + ow / 2) / view.z : null, cy = view.init && oh > 10 ? (view.y + oh / 2) / view.z : null;
     dpr = window.devicePixelRatio || 1;
-    canvas.width = Math.max(10, r.width * dpr); canvas.height = Math.max(10, r.height * dpr);
+    canvas.width = Math.round(r.width * dpr); canvas.height = Math.round(r.height * dpr);
     canvas.style.width = r.width + 'px'; canvas.style.height = r.height + 'px';
-    var minZ = Math.max(r.width / base.width, r.height / base.height * 0.8);
-    view.minZ = minZ;
-    if (!view.init) { view.z = minZ * 1.05; view.x = (base.width * view.z - r.width) / 2; view.y = (base.height * view.z - r.height) / 2; view.init = true; }
+    // ganz herausgezoomt passt die ganze Welt ins Bild
+    view.minZ = Math.min(r.width / base.width, r.height / base.height);
+    var fill = Math.max(r.width / base.width, r.height / base.height * 0.8);
+    if (!view.init) { view.z = fill * 1.05; view.x = (base.width * view.z - r.width) / 2; view.y = (base.height * view.z - r.height) / 2; view.init = true; }
+    else if (cx !== null) { view.z = Math.max(view.z, view.minZ); view.x = cx * view.z - r.width / 2; view.y = cy * view.z - r.height / 2; }
     clampView(); M.draw();
   };
   function clampView() {
@@ -54,9 +60,28 @@
     view.x = p[0] * view.z - w / 2; view.y = p[1] * view.z - h / 2; clampView(); M.draw();
   };
   M.center = function (rid) { return centers[rid]; };
+  // Region in einen freien Bildbereich schieben (z. B. wenn das Infofenster sie verdeckt)
+  M.showIn = function (rid, box) {
+    var p = centers[rid]; if (!p || !canvas) return;
+    var rect = canvas.getBoundingClientRect(), sx = p[0] * view.z - view.x, sy = p[1] * view.z - view.y;
+    if (sx >= box.l && sx <= box.r && sy >= box.t && sy <= box.b) return;
+    view.x = p[0] * view.z - (box.l + box.r) / 2; view.y = p[1] * view.z - (box.t + box.b) / 2; clampView(); M.draw();
+  };
 
   // Farbe einer Region nach Besitzer
-  function ownerColor(natId) { var p = MZ.playerOfNat(natId); return p ? p.color : MZ.MAP_NAT[natId].color; }
+  var colCache = {}, colKey = '';
+  function hexRgb(h) { var n = parseInt(h.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; }
+  function ownerColor(natId) {
+    var p = MZ.playerOfNat(natId); if (p) return p.color;
+    var key = MZ.G.players.filter(function (q) { return !q.out; }).map(function (q) { return q.color; }).join();
+    if (key !== colKey) { colCache = {}; colKey = key; }
+    if (colCache[natId]) return colCache[natId];
+    var c = MZ.MAP_NAT[natId].color, rgb = hexRgb(c), near = key.split(',').some(function (pc) {
+      if (!pc) return false; var q = hexRgb(pc); return Math.abs(q[0] - rgb[0]) + Math.abs(q[1] - rgb[1]) + Math.abs(q[2] - rgb[2]) < 150; });
+    // zu ähnlich: dunkler und grauer, damit das eigene Reich klar hervorsticht
+    if (near) { var g = (rgb[0] + rgb[1] + rgb[2]) / 3; c = 'rgb(' + rgb.map(function (v) { return Math.round((v * 0.5 + g * 0.5) * 0.55); }).join(',') + ')'; }
+    return (colCache[natId] = c);
+  }
   function hexPath(c2d, x, y, s) {
     c2d.beginPath();
     for (var i = 0; i < 6; i++) { var a = Math.PI / 180 * (60 * i - 30); var px = x + s * Math.cos(a), py = y + s * Math.sin(a); if (i) c2d.lineTo(px, py); else c2d.moveTo(px, py); }
@@ -136,7 +161,16 @@
       var reg = MZ.MAP.regions[rid];
       reg.cells.forEach(function (k) { var c = Math.floor(k / 1000), r = k % 1000, q = cpos(c, r); hexPath(ctx, q[0], q[1], S); ctx.fillStyle = fill; ctx.fill(); });
     }
-    if (M.targets) M.targets.forEach(function (t) { outlineRegion(t.id, '#fff', t.attack ? 'rgba(232,71,92,0.45)' : 'rgba(95,208,104,0.4)'); });
+    function regionEdge(rid, col, w) {
+      var reg = MZ.MAP.regions[rid]; ctx.beginPath();
+      reg.cells.forEach(function (k) { var c = Math.floor(k / 1000), r = k % 1000, q = cpos(c, r);
+        nbs(c, r).forEach(function (nb, i) { if (cellReg[nb[0] * 1000 + nb[1]] === rid) return; var e = EDGE[i], a = corner(q[0], q[1], e[0]), b2 = corner(q[0], q[1], e[1]); ctx.moveTo(a[0], a[1]); ctx.lineTo(b2[0], b2[1]); }); });
+      ctx.strokeStyle = col; ctx.lineWidth = w; ctx.stroke();
+    }
+    if (M.targets) M.targets.forEach(function (t) {
+      outlineRegion(t.id, '#fff', t.attack ? 'rgba(255,40,60,0.6)' : 'rgba(80,230,110,0.5)');
+      regionEdge(t.id, t.attack ? '#ff4d5e' : '#5fd068', 3.2 / Math.sqrt(view.z)); regionEdge(t.id, '#fff', 1.2 / Math.sqrt(view.z));
+    });
     if (M.sel !== null) outlineRegion(M.sel, '#fff', 'rgba(255,255,255,0.45)');
     if (M.hoverNat) MZ.G.regions.forEach(function (r) { if (r.owner === M.hoverNat) outlineRegion(r.id, '#fff', 'rgba(255,255,255,0.12)'); });
     // Truppensteine
@@ -177,6 +211,15 @@
         label(MZ.natShort(id), c[0], c[1] - rad - fs * 0.8, fs);
       });
     }
+    // Symbole auf den Zielen: ⚔️ Angriff, ➜ Verlegen
+    if (M.targets) M.targets.forEach(function (t) {
+      var c = centers[t.id]; if (!c) return; var s = MZ.clamp(16 / z, 7, 22);
+      var ix = c[0] - rad - s * 0.85, iy = c[1];
+      ctx.beginPath(); ctx.arc(ix, iy, s * 0.72, 0, Math.PI * 2); ctx.fillStyle = '#0b1220'; ctx.fill();
+      ctx.lineWidth = s * 0.16; ctx.strokeStyle = t.attack ? '#ff4d5e' : '#5fd068'; ctx.stroke();
+      ctx.font = (s * 0.8) + 'px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fff';
+      ctx.fillText(t.attack ? '⚔️' : '➜', ix, iy + s * 0.04); ctx.textAlign = 'left';
+    });
     ctx.textAlign = 'left';
   };
   function label(t, x, y, fs) {
@@ -242,6 +285,8 @@
     }, { passive: false });
     canvas.addEventListener('touchend', function (e) { if (e.touches.length < 2) setTimeout(function () { pinch = null; }, 50); });
     window.addEventListener('resize', function () { M.resize(); });
+    // auch wenn sich nur der Kartenrahmen ändert (Seitenleiste, Großansicht, Drehen des iPads)
+    if (window.ResizeObserver) new ResizeObserver(function () { M.resize(); }).observe(canvas.parentNode);
   }
   function tdist(e) { var a = e.touches[0], b = e.touches[1]; return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY); }
 })();

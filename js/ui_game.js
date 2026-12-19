@@ -176,6 +176,7 @@
   // ---------- Seitenleiste ----------
   Game.side = function () {
     var el = $('#side'), p = P(), rid = MZ.MapUI.sel;
+    $('#mapwrap').classList.toggle('has-sel', rid !== null && rid !== undefined);
     if (rid === null || rid === undefined) { el.innerHTML = overview(p); bindSide(el); return; }
     var r = MZ.reg(rid), m = MZ.MAP.regions[rid], own = r.owner === p.nat;
     var visible = own || !MZ.MODES[p.mode].fog || MZ.MapUI.seen(p, r);
@@ -191,7 +192,11 @@
         '<button class="btn" data-act="recruit">🪖 Truppen ausheben</button>' +
         (p.gphase ? '' : '<button class="btn" data-act="develop">🏗️ Ausbauen <small>' + MZ.fmt(E.developCost(r)) + ' · 1 AP</small></button>') +
         (r.unrest > 0 ? '<button class="btn" data-act="pacify">🕊️ Beruhigen <small>' + MZ.fmt(E.actionCost(p, 3)) + ' · 1 AP</small></button>' : '') + '</div>';
-      if (mode && mode.kind === 'move') h += '<p class="hint">👉 Tippe ein <b class="g">grünes</b> Feld zum Verlegen oder ein <b class="r">rotes</b> zum Angreifen.</p>';
+      if (mode && mode.kind === 'move') {
+        var tg = MZ.MapUI.targets || [], hasAtt = tg.some(function (t) { return t.attack; }), hasMove = tg.some(function (t) { return !t.attack; });
+        h += '<p class="hint">👉 ' + (hasMove ? 'Tippe ein <b class="g">grünes</b> Feld (➜) zum Verlegen' : '') + (hasMove && hasAtt ? ' oder ein ' : hasAtt ? 'Tippe ein ' : '') + (hasAtt ? '<b class="r">rotes</b> Feld (⚔️) zum Angreifen' : '') + '.' +
+          (hasAtt ? '' : '<br><small>Angreifen geht nur gegen Länder, denen du in der <b>Diplomatie</b> den Krieg erklärt hast.</small>') + '</p>';
+      }
     } else {
       var rel = MZ.rel(p.nat, r.owner), hp = MZ.playerOfNat(r.owner);
       h += '<div class="side-nat">' + (hp ? UI.playerFace(hp, 'md') : UI.leaderFace(r.owner, rel < -40 ? 2 : rel > 40 ? 1 : 0, 'md')) + '<div><b>' + esc(hp ? hp.name : MZ.MAP_NAT[r.owner].leader) + '</b>' +
@@ -269,6 +274,16 @@
     mode = null; MZ.MapUI.targets = null;
     MZ.MapUI.sel = rid;
     Game.refresh();
+    keepVisible(rid);
+  }
+  // In der Großansicht: verdeckt das schwebende Infofenster die Region, rückt die Karte nach
+  function keepVisible(rid) {
+    if (rid === null || rid === undefined || !$('#mapwrap').classList.contains('mapfull')) return;
+    var fr = $('.map-frame').getBoundingClientRect(), sd = $('#side').getBoundingClientRect();
+    if (!sd.width) return;
+    var box = { l: 20, t: 20, r: fr.width - 20, b: fr.height - 20 };
+    if (sd.left - fr.left > fr.width * 0.4) box.r = sd.left - fr.left - 10; else box.b = sd.top - fr.top - 10;
+    if (box.r - box.l > 60 && box.b - box.t > 60) MZ.MapUI.showIn(rid, box);
   }
   function startMove(rid) {
     var p = P(), m = MZ.MAP.regions[rid];
@@ -500,5 +515,14 @@
     $('#zoom-in').onclick = function () { MZ.MapUI.zoom(1.4); };
     $('#zoom-out').onclick = function () { MZ.MapUI.zoom(1 / 1.4); };
     $('#zoom-home').onclick = function () { MZ.MapUI.focus(MZ.nat(P().nat).capital, 1.6); };
+    // Großansicht der Karte (auf schmalen Bildschirmen von Anfang an)
+    var st = MZ.Save.settings();
+    Game.setMapFull(st.mapGross !== undefined ? st.mapGross : window.innerWidth < 900);
+    $('#map-full').onclick = function () { var on = !$('#mapwrap').classList.contains('mapfull'); Game.setMapFull(on); var s = MZ.Save.settings(); s.mapGross = on; MZ.Save.saveSettings(s); };
+  };
+  Game.setMapFull = function (on) {
+    $('#mapwrap').classList.toggle('mapfull', !!on);
+    $('#map-full').textContent = on ? '📋' : '🗺️';
+    $('#map-full').title = on ? 'Seitenleiste zeigen' : 'Karte groß';
   };
 })();

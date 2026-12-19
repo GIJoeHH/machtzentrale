@@ -116,7 +116,8 @@ small { display: block; }
 .tb-share { color: var(--cyan); font-size: .85em; white-space: nowrap; }
 #mapwrap { position: relative; z-index: 1; flex: 1; display: flex; gap: 10px; padding: 10px; min-height: 0; }
 .map-frame { position: relative; flex: 1; border-radius: 14px; overflow: hidden; border: 1px solid var(--line); box-shadow: 0 0 30px rgba(56,198,244,.15), inset 0 0 40px rgba(0,0,0,.6); background: #081221; touch-action: none; }
-.map-frame canvas { display: block; touch-action: none; cursor: pointer; }
+.map-frame { min-width: 0; min-height: 0; }
+.map-frame canvas { position: absolute; left: 0; top: 0; display: block; touch-action: none; cursor: pointer; }
 .map-zoom { position: absolute; right: 10px; top: 10px; display: flex; flex-direction: column; gap: 6px; }
 .side { width: 300px; flex: none; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 12px; overflow-y: auto; }
 .side-head { display: flex; gap: 10px; align-items: center; margin-bottom: 8px; }
@@ -168,7 +169,7 @@ small { display: block; }
 /* Räume */
 .modal-box.room { padding: 0; overflow-x: hidden; }
 .modal-box.room .modal-body { padding: 0 18px 4px; }
-.modal-box.room > h2 { padding: 16px 18px 0; margin: 0 0 -6px; }
+.modal-box.room > h2 { padding: 16px 18px 0; margin: 0 0 12px; }
 .modal-box.room .modal-btns { padding: 0 18px 18px; }
 .room-head { height: 150px; margin: 0 -18px 14px; background: center 40%/cover; position: relative; display: flex; align-items: flex-end; padding: 14px 18px; }
 .room-head::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(20,34,60,0) 30%, var(--panel2)); }
@@ -314,6 +315,11 @@ table.world tr.me { background: rgba(217,164,65,.15); }
 .toast.show { opacity: 1; transform: translateX(-50%); }
 .toast.good { border-color: var(--good); } .toast.bad { border-color: var(--bad); } .toast.warn { border-color: var(--warn); }
 
+/* Großansicht der Karte: Seitenleiste nur, wenn eine Region gewählt ist – dann schwebend über der Karte */
+#mapwrap.mapfull .side { display: none; }
+#mapwrap.mapfull.has-sel .side { display: block; position: absolute; right: 22px; bottom: 22px; width: 320px; max-height: calc(100% - 44px); z-index: 6; box-shadow: 0 12px 40px rgba(0,0,0,.65); }
+#mapwrap.mapfull .map-zoom { z-index: 7; }
+
 /* Modus-Farben */
 .mode-junior #topbar { border-bottom-color: rgba(95,208,104,.5); }
 .mode-erwachsen #topbar { border-bottom-color: rgba(232,71,92,.5); }
@@ -322,6 +328,7 @@ table.world tr.me { background: rgba(217,164,65,.15); }
 @media (max-width: 900px) {
   #mapwrap { flex-direction: column; padding: 6px; }
   .side { width: auto; max-height: 38vh; }
+  #mapwrap.mapfull.has-sel .side { left: 14px; right: 14px; bottom: 14px; width: auto; max-height: 52%; }
   .tb-share { display: none; }
   .stat .sv { width: 40px; }
   .room-cols, .room-split { grid-template-columns: 1fr; }
@@ -336,6 +343,8 @@ table.world tr.me { background: rgba(217,164,65,.15); }
 @media (max-width: 600px) {
   .tb-player div { display: none; }
   .stat { font-size: .9em; gap: 3px; }
-  #dock button { min-width: 64px; }
+  #dock { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; overflow: visible; }
+  #dock button { min-width: 0; padding: 4px 2px; }
+  #dock button.end { min-width: 0; }
   .armies { grid-template-columns: 1fr; }
 }

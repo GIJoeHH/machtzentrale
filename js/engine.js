@@ -186,7 +186,7 @@
     for (var i = G.cur + 1; i < G.players.length; i++) if (!G.players[i].out) { next = i; break; }
     if (next >= 0) { G.cur = next; E.startPlayerTurn(G.players[next]); return 'next'; }
     E.endMonth();
-    if (G.over) return 'over';
+    if (G.over) { G.pendingStart = true; return 'over'; }
     for (var j = 0; j < G.players.length; j++) if (!G.players[j].out) { G.cur = j; break; }
     E.startPlayerTurn(G.players[G.cur]);
     return 'month';
@@ -598,6 +598,19 @@
     else if (MZ.G.players.length > 1 && alive.length === 1 && !MZ.G.winner) {/* letzter Spieler spielt weiter bis zur Weltherrschaft */}
   };
   E.LOSE_TEXT = { revolution: 'Revolution! Das Volk hat den Palast gestürmt.', putsch: 'Putsch! Die Generäle haben übernommen.', bankrott: 'Staatsbankrott!', erobert: 'Das Land wurde erobert.', abwahl: 'Abgewählt!', skandal: 'Rücktritt nach einem Skandal.' };
+  // Nach einem Sieg freiwillig weiterspielen (Endlosspiel, kein zweiter Sieg mehr)
+  E.continueAfterWin = function () {
+    var G = MZ.G; if (!G.winner || !G.players.some(function (p) { return !p.out; })) return false;
+    G.over = false; G.endless = true;
+    G.players.forEach(function (p) { var r = p.research; if (r.cur && r.done.indexOf(r.cur) >= 0) r.cur = E.nextTech(p); });
+    if (G.pendingStart) {
+      delete G.pendingStart;
+      for (var j = 0; j < G.players.length; j++) if (!G.players[j].out) { G.cur = j; break; }
+      E.startPlayerTurn(G.players[G.cur]);
+    }
+    newsAll('🌍 Die Geschichte geht weiter – ' + G.players[G.winner.idx].name + ' regiert weiter.', 'big');
+    return true;
+  };
   E.win = function (p, how, partner) {
     var G = MZ.G; if (G.winner) return;
     G.winner = { idx: p.idx, how: how, partner: partner ? partner.idx : null, turn: G.turn }; G.over = true;

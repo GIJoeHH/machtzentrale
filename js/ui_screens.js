@@ -180,15 +180,25 @@
     var el = $('#ending-body');
     if (G.winner) {
       var p = G.players[G.winner.idx], partner = G.winner.partner !== null ? G.players[G.winner.partner] : null;
+      var canGoOn = !G.endless && G.players.some(function (q) { return !q.out; });
       var how = { welt: 'Drei Viertel der Welt gehören dir. Überall hängt dein Porträt, die Nationalhymne wird in 40 Sprachen gesungen.', mond: 'Die Mondbasis Omega ist fertig. Von dort oben blickst du auf eine Welt, die dir zu Füßen liegt.', team: 'Gemeinsam habt ihr die Welt aufgeteilt. Jetzt müsst ihr euch nur noch einigen, wer den größeren Thron bekommt.' }[G.winner.how];
       el.innerHTML = '<div class="end-hero" style="background-image:url(' + UI.img('endings/end_weltherrschaft') + ')"></div><div class="end-box">' + UI.playerFace(p, 'xl', true) + (partner ? UI.playerFace(partner, 'xl', true) : '') +
-        '<h1>WELTHERRSCHAFT!</h1><h2>' + esc(p.name) + (partner ? ' & ' + esc(partner.name) : '') + '</h2><p>' + how + '</p>' + statsHtml(p) + '<p class="muted">' + MZ.dateStr(G.turn) + ' – nach ' + G.turn + ' Monaten</p><button class="btn big primary" id="end-title">Zum Hauptmenü</button></div>';
+        '<h1>WELTHERRSCHAFT!</h1><h2>' + esc(p.name) + (partner ? ' & ' + esc(partner.name) : '') + '</h2><p>' + how + '</p>' + statsHtml(p) + '<p class="muted">' + MZ.dateStr(G.turn) + ' – nach ' + G.turn + ' Monaten</p>' +
+        (canGoOn ? '<p><b>Wie soll es weitergehen?</b></p><div class="end-choice"><button class="btn big primary" id="end-more">▶️ Weiterspielen</button><button class="btn big" id="end-title">🏠 Spiel beenden</button></div>' : '<button class="btn big primary" id="end-title">Zum Hauptmenü</button>') + '</div>';
     } else {
       var last = G.players.slice().sort(function (a, b) { return (b.outTurn || 0) - (a.outTurn || 0); })[0];
       el.innerHTML = '<div class="end-hero" style="background-image:url(' + UI.img('endings/' + END_IMG[last.outReason]) + ')"></div><div class="end-box"><h1>Spiel vorbei</h1><p>Niemand hat die Weltherrschaft errungen. Die Welt atmet auf.</p>' +
         G.players.map(function (q) { return '<p>' + esc(q.name) + ': ' + END_TITLE[q.outReason] + '</p>'; }).join('') + '<button class="btn big primary" id="end-title">Zum Hauptmenü</button></div>';
     }
-    $('#end-title').onclick = function () { MZ.Save.remove('auto'); S.title(); };
+    $('#end-title').onclick = function () {
+      if (!$('#end-more')) { MZ.Save.remove('auto'); S.title(); return; }
+      UI.confirm('Spiel beenden?', 'Der Spielstand wird gelöscht. Du kommst zurück zum Hauptmenü.', 'Beenden', function () { MZ.Save.remove('auto'); S.title(); });
+    };
+    if ($('#end-more')) $('#end-more').onclick = function () {
+      if (!MZ.E.continueAfterWin()) return;
+      MZ.Save.autosave(); UI.toast('Weiter geht’s! Ein zweiter Sieg zählt nicht mehr – spiel einfach weiter.', 'good');
+      MZ.Game.beginTurn();
+    };
   };
 
   // ---------- Menü im Spiel ----------

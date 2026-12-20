@@ -80,7 +80,8 @@
     var G = MZ.G = {
       v: 1, rs: setup.seed || ((Date.now() & 0x7fffffff) | 1), turn: 0, cur: 0, realNames: !!setup.realNames,
       nations: {}, regions: [], players: [], rel: {}, wars: [], allies: [], trade: [], log: [], pendingAttacks: [],
-      proposals: [], winner: null, over: false, created: Date.now()
+      proposals: [], winner: null, over: false, created: Date.now(),
+      length: MZ.LENGTHS[setup.length] ? setup.length : 'normal', winShare: setup.winShare || MZ.WIN_SHARE
     };
     var meanBip = MZ.sum(MZ.MAP.nations, function (n) { return n.bip; }) / MZ.MAP.nations.length;
     var meanMil = MZ.sum(MZ.MAP.nations, function (n) { return n.mil; }) / MZ.MAP.nations.length;
@@ -110,7 +111,8 @@
         nat: sp.nat, color: MZ.PLAYER_COLORS[idx], v: { volk: 60, elite: 60, ansehen: 50, geheim: 20 }, ap: 4, tax: 'normal',
         research: { pts: 0, cur: 'robo', done: [] }, infl: {}, spied: {}, news: [], cards: [], out: false, outReason: null,
         gphase: sp.role === 'general', ministers: MZ.MINISTERS.map(function (m) { return { key: m.key, alt: 0, loy: MZ.rint(55, 80), amb: MZ.rint(20, 70) }; }),
-        stats: { conquered: 0, annexed: 0, battlesWon: 0, battlesLost: 0 }, broke: 0, lastElection: 0, eventsSeen: {}, flags: {}
+        stats: { conquered: 0, annexed: 0, battlesWon: 0, battlesLost: 0 }, broke: 0, lastElection: 0, eventsSeen: {}, flags: {},
+        diff: MZ.DIFF[sp.diff] ? sp.diff : 'normal', bday: sp.bday && sp.bday.d && sp.bday.m ? { d: +sp.bday.d, m: +sp.bday.m } : null, gifts: {}
       };
       if (p.mode === 'junior') { p.v.elite = 75; p.v.volk = 65; }
       if (p.role === 'general') p.v.elite = p.mode === 'junior' ? 50 : 40;
@@ -118,6 +120,7 @@
       G.players.push(p);
       var gn = G.nations[sp.nat];
       gn.money += 20 + gn.bip * 0.5;
+      gn.money = Math.round(gn.money * MZ.diff(p).money * 10) / 10;
       // Spieler bekommt Grundausstattung, damit auch Zwergstaaten nicht sofort untergehen
       var cap = MZ.reg(gn.capital);
       MZ.addUnits(cap.units, { inf: 3, panzer: 1, art: 1 });
@@ -130,6 +133,37 @@
     G.cur = 0;
     E.startPlayerTurn(G.players[0]);
     return G;
+  };
+
+  // ---------- Geburtstag: echtes Datum → großes Geschenk, Geburtsmonat im Spiel → kleines ----------
+  E.birthday = function (p) {
+    if (!p.bday || p.out) return null;
+    p.gifts = p.gifts || {};
+    var t = MZ.today(), G = MZ.G, big = false;
+    if (t.d === p.bday.d && t.m === p.bday.m && p.gifts.real !== t.y) { p.gifts.real = t.y; big = true; }
+    else {
+      var gy = Math.floor(G.turn / 12);
+      if (G.turn > 0 && G.turn % 12 === p.bday.m - 1 && p.gifts.game !== gy) p.gifts.game = gy; else return null;
+    }
+    return { type: 'gift', big: big, items: E.giveGifts(p, big) };
+  };
+  E.giveGifts = function (p, big) {
+    var gn = MZ.nat(p.nat), inc = Math.max(4, E.income(p.nat)), cap = MZ.reg(gn.capital), out = [];
+    var atWar = MZ.enemiesOf(p.nat).length > 0, poor = gn.money < inc * 3;
+    function money(f) { var m = Math.round(inc * f * 10) / 10; gn.money += m; out.push({ icon: '💰', t: MZ.fmt(m) + ' für die Staatskasse' }); }
+    function troops(u, txt) { if (cap && cap.owner === p.nat) { MZ.addUnits(cap.units, u); out.push({ icon: '🪖', t: txt }); } else money(3); }
+    function forsch(n) { E.addResearch(p, n); out.push({ icon: '🔬', t: 'Forschungsschub (+' + n + ')' }); }
+    function volk(n) { E.vadd(p, 'volk', n); out.push({ icon: '🎉', t: 'Das Volk feiert mit (Beliebtheit +' + n + ')' }); }
+    function treue() { p.ministers.forEach(function (m) { m.loy = Math.min(100, m.loy + 15); }); out.push({ icon: '🤝', t: 'Alle Minister gratulieren (Treue +15)' }); }
+    if (big) {
+      money(6); troops(atWar ? { panzer: 3, spez: 2, jet: 1 } : { panzer: 2, spez: 2 }, atWar ? 'Geschenk der Armee: 3 Panzer, 2 Spezialeinheiten, 1 Kampfjet' : 'Geschenk der Armee: 2 Panzer, 2 Spezialeinheiten');
+      forsch(40); volk(6); treue();
+    } else {
+      if (poor) money(3); else if (atWar) troops({ panzer: 1, spez: 1 }, 'Geschenk der Armee: 1 Panzer, 1 Spezialeinheit'); else if (MZ.chance(0.5)) forsch(25); else money(2);
+      volk(3);
+    }
+    E.news(p, '🎂 Alles Gute zum Geburtstag, ' + p.name + '!', 'good');
+    return out;
   };
 
   E.spawnArmy = function (natId, budget) {
@@ -161,7 +195,7 @@
   E.income = function (natId) {
     var p = MZ.playerOfNat(natId);
     var inc = MZ.sum(MZ.natRegions(natId), E.regionIncome);
-    if (p) inc *= MZ.TAX[p.tax].f * (1 + minBonus(p, 'finanz'));
+    if (p) inc *= MZ.TAX[p.tax].f * (1 + minBonus(p, 'finanz')) * MZ.diff(p).inc;
     MZ.G.trade.forEach(function (k) { var x = k.split('|'); var o = x[0] === natId ? x[1] : x[1] === natId ? x[0] : null; if (o && MZ.nat(o).alive) inc += 1 + MZ.nat(o).bip * 0.01; });
     return inc;
   };
@@ -177,6 +211,7 @@
     return Math.round(c * 10) / 10;
   };
   E.actionCost = function (p, base) { var inc = Math.max(1, E.income(p.nat)); return Math.round(Math.max(base, inc * base / 8) * 10) / 10; };
+  E.winShare = function () { return (MZ.G && MZ.G.winShare) || MZ.WIN_SHARE; };
   E.shareOfWorld = function (natId) { return MZ.natRegions(natId).length / MZ.G.regions.length; };
 
   // ---------- Spielerzug ----------
@@ -197,6 +232,8 @@
     if (MZ.EV) MZ.EV.draw(p).forEach(function (id) { p.cards.push({ type: 'event', id: id }); });
     // Attentatsgefahr
     if (MZ.Desk) MZ.Desk.turnStart(p);
+    // Geburtstag
+    var gift = E.birthday(p); if (gift) p.cards.unshift(gift);
   };
 
   E.endPlayerTurn = function () {
@@ -351,11 +388,15 @@
     if (gOld.capital === rid) {
       var oldP = MZ.playerOfNat(oldOwner);
       var rest = MZ.natRegions(oldOwner);
-      if (!oldP) {
+      if (!oldP && G.length !== 'regionen') {
         // KI-Staat kapituliert beim Fall der Hauptstadt
         rest.forEach(function (x) { x.owner = newOwner; x.unrest = 40; var o = {}; for (var k in x.units) { var n = Math.floor(x.units[k] / 2); if (n) o[k] = n; } x.units = o; });
         E.killNation(oldOwner, newOwner);
         newsAll('🏳️ ' + MZ.natName(oldOwner) + ' kapituliert! Das ganze Land fällt an ' + MZ.natName(newOwner) + '.', 'big');
+      } else if (rest.length && !oldP) {
+        var nb = rest.reduce(function (m, x) { return x.val > m.val ? x : m; }, rest[0]);
+        gOld.capital = nb.id; gOld.stab = Math.max(0, gOld.stab - 25);
+        newsAll('🏚️ ' + MZ.natName(oldOwner) + ' verliert seine Hauptstadt – die Regierung flieht nach ' + MZ.regName(nb.id) + '.', 'info');
       } else if (rest.length) {
         var best = rest.reduce(function (m, x) { return x.val > m.val ? x : m; }, rest[0]);
         gOld.capital = best.id; E.vadd(oldP, 'volk', -15); E.vadd(oldP, 'elite', -12);
@@ -599,13 +640,13 @@
       if (gn.money < -20) { p.broke++; if (p.broke >= (p.mode === 'junior' ? 6 : 3)) E.lose(p, 'bankrott'); else news(p, '💸 Die Staatskasse ist leer! Noch ' + ((p.mode === 'junior' ? 6 : 3) - p.broke) + ' Monat(e) bis zum Bankrott.', 'bad'); } else p.broke = 0;
       if (!p.out && p.v.volk <= 0) E.lose(p, 'revolution');
       if (!p.out && p.mode !== 'junior' && p.v.elite <= 0) E.lose(p, 'putsch');
-      if (!p.out && E.shareOfWorld(p.nat) >= MZ.WIN_SHARE) E.win(p, 'welt');
+      if (!p.out && E.shareOfWorld(p.nat) >= E.winShare() - 1e-9) E.win(p, 'welt');
     });
     // Team-Sieg: zwei verbündete Spieler zusammen
     var alive = G.players.filter(function (p) { return !p.out; });
     if (!G.over && alive.length >= 2) {
       for (var i = 0; i < alive.length; i++) for (var j = i + 1; j < alive.length; j++)
-        if (MZ.allied(alive[i].nat, alive[j].nat) && E.shareOfWorld(alive[i].nat) + E.shareOfWorld(alive[j].nat) >= MZ.WIN_SHARE) E.win(alive[i], 'team', alive[j]);
+        if (MZ.allied(alive[i].nat, alive[j].nat) && E.shareOfWorld(alive[i].nat) + E.shareOfWorld(alive[j].nat) >= E.winShare() - 1e-9) E.win(alive[i], 'team', alive[j]);
     }
     if (!G.over && G.players.every(function (p) { return p.out; })) { G.over = true; }
     G.turn++;

@@ -395,3 +395,11 @@ table.world tr.me { background: rgba(217,164,65,.15); }
 .pick-row span.ustone, .uchip span.ustone { flex: none; }
 .desk-pic { height: 110px; margin: -12px -14px 10px; border-radius: 12px 12px 0 0; background-size: cover; background-position: center; }
 .threat .bar { height: 8px; min-height: 8px; flex: none; width: 100%; }
+.setup-rules { gap: 22px; align-items: flex-start; }
+.bday { display: flex; gap: 6px; align-items: center; }
+.bday select { background: #0e1d33; color: #fff; border: 1px solid rgba(255,255,255,.15); border-radius: 8px; padding: .35em .5em; }
+.confetti { font-size: 1.6em; text-align: center; letter-spacing: 4px; animation: conf 1.2s ease-in-out infinite alternate; }
+@keyframes conf { from { transform: translateY(0) rotate(-2deg); } to { transform: translateY(-6px) rotate(2deg); } }
+.gift-list { list-style: none; padding: 0; margin: 10px 0 0; display: grid; gap: 6px; }
+.gift-list li { background: rgba(255,215,90,.1); border: 1px solid rgba(255,215,90,.35); border-radius: 10px; padding: 8px 10px; }
+.gift-list li span { margin-right: 6px; }

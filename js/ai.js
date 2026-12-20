@@ -92,11 +92,11 @@
       if (!MZ.ucount(take)) return;
       if (MZ.isOceanLink(r.id, t.id)) { if (!MZ.hasShip(take)) return; }
       var human = MZ.playerOfNat(t.owner);
-      var need = human ? ({ junior: 1.9, stratege: 1.35, erwachsen: 1.2 }[human.mode] / agg) : 1.3;
+      var need = human ? ({ junior: 1.9, stratege: 1.35, erwachsen: 1.2 }[human.mode] / agg / MZ.diff(human).aggr) : 1.3;
       var est = MZ.Battle.estimate(take, t.units, MZ.MAP.regions[t.id].terrain);
       if (est < need) return;
       if (human) {
-        var lim = human.mode === 'junior' ? 1 : 2;
+        var lim = (human.mode === 'junior' ? 1 : 2) + (human.diff === 'schwer' ? 1 : 0);
         attacksOnHumans[t.owner] = attacksOnHumans[t.owner] || 0;
         if (attacksOnHumans[t.owner] >= lim) return;
         if (G.pendingAttacks.some(function (a) { return a.to === t.id; })) return;

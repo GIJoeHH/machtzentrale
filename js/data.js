@@ -66,5 +66,20 @@ MZ.TECHS = {
 };
 
 MZ.TAX = { niedrig: { f: 0.8, volk: 1.2, name: 'Niedrig' }, normal: { f: 1, volk: 0, name: 'Normal' }, hoch: { f: 1.25, volk: -1.5, name: 'Hoch' } };
-MZ.WIN_SHARE = 0.75;          // Anteil der Weltregionen für die Weltherrschaft
+MZ.WIN_SHARE = 0.75;          // Anteil der Weltregionen für die Weltherrschaft (Standard)
+// Schwierigkeitsgrade (je Spieler)
+MZ.DIFF = {
+  leicht: { name: 'Leicht', icon: '🙂', money: 1.5, inc: 1.15, aggr: 0.75, threat: 0.6, risk: 0.75, desc: 'Mehr Geld, friedlichere Gegner, mildere Rückschläge.' },
+  normal: { name: 'Normal', icon: '😐', money: 1, inc: 1, aggr: 1, threat: 1, risk: 1, desc: 'Das ausgewogene Spiel.' },
+  schwer: { name: 'Schwer', icon: '😈', money: 0.75, inc: 0.9, aggr: 1.3, threat: 1.4, risk: 1.25, desc: 'Weniger Geld, angriffslustige Gegner, harte Folgen.' }
+};
+MZ.diff = function (p) { return MZ.DIFF[(p && p.diff) || 'normal'] || MZ.DIFF.normal; };
+// Spiellänge: Wie wird erobert?
+MZ.LENGTHS = {
+  normal: { name: 'Schnell', icon: '⚡', desc: 'Fällt die Hauptstadt, kapituliert ein Computerland komplett.' },
+  regionen: { name: 'Lang', icon: '🗺️', desc: 'Keine Kapitulation: Jede Region muss einzeln erobert werden.' }
+};
+MZ.WIN_OPTS = [{ v: 0.75, name: '75 %' }, { v: 0.9, name: '90 %' }, { v: 1, name: 'Ganze Welt' }];
+// Heutiges Datum (für Geburtstage; in Tests austauschbar)
+MZ.today = function () { var d = new Date(); return { d: d.getDate(), m: d.getMonth() + 1, y: d.getFullYear() }; };
 MZ.ELECTION_EVERY = 48;       // Monate zwischen Wahlen (Kanzler)

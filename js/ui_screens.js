@@ -45,6 +45,7 @@
       '<p><b>Jeder Zug ist ein Monat.</b> Zu Beginn landen Ereigniskarten auf deinem Tisch – du entscheidest. Danach hast du <b>4 Aktionspunkte</b> für Innenpolitik, Diplomatie, Geheimdienst und Ausbau. Truppen ausheben und bewegen kostet keine Aktionspunkte, nur Geld.</p>' +
       '<p><b>Deine Werte:</b> 👥 Volk (fällt es auf 0: Revolution), 🎩 Elite (fällt sie auf 0: Putsch), 🌍 Ansehen (wie die Welt dich sieht), 🕵️ Geheimdienst (Punkte für Agenten-Einsätze). Und: Die Staatskasse darf nicht lange im Minus sein!</p>' +
       '<p><b>Karte:</b> Tippe auf eine deiner Regionen, um Truppen auszuheben, auszubauen oder zu bewegen. Grüne Felder: dorthin verlegen. Rote Felder: angreifen (nur bei Krieg). Zwei Finger oder Mausrad: zoomen.</p>' +
+      '<p><b>⚙️ Spiel einstellen:</b> Jeder Spieler wählt seine Schwierigkeit (🙂 Leicht, 😐 Normal, 😈 Schwer). Für alle gilt die Spiellänge – ⚡ Schnell: Computerländer kapitulieren beim Fall der Hauptstadt; 🗺️ Lang: jede Region muss einzeln erobert werden – und das Siegziel (75 %, 90 % oder die ganze Welt). Name und Geburtstag kannst du jederzeit im ☰-Menü ändern.</p>' +
       '<p><b>✈️ Luftkrieg:</b> Baue in einer Region einen Luftverlade-Hub. Von dort springen Fallschirmjäger und fliegen Jets bis zu 3 Regionen weit – auch direkt auf eine Hauptstadt. Bomber zerstören Truppen aus der Ferne, erobern aber nichts. Ein Flugzeugträger ist ein schwimmender Hub und bringt Truppen über den Ozean.</p>' +
       '<p><b>🗄️ Schreibtisch:</b> Pressekonferenzen geben, Spezialeinsätze mit Spezialeinheiten anordnen (gegen Länder im Krieg) und die Leibgarde ausbauen. Je mehr Kriege und je unzufriedener das Land, desto größer die Attentatsgefahr.</p>' +
       '<p><b>Länder gewinnen</b> geht auf drei Wegen: erobern (Hauptstadt einnehmen → ganzes Land kapituliert), aufkaufen (Firmen + Kultur → Beitritt anbieten) oder per Geheimdienst die Regierung austauschen.</p>' +
@@ -60,7 +61,12 @@
   var FACES = ['p01', 'p02', 'p03', 'p04', 'p05', 'p06', 'p07', 'p08', 'p09', 'p10', 'p11', 'p12'];
   function difficulty(id) { var n = MZ.MAP_NAT[id]; return n.bip >= 60 ? ['leicht', 'easy'] : n.bip >= 20 ? ['mittel', 'mid'] : ['schwer', 'hard']; }
   S.setup = function () {
-    setup = setup || { realNames: false, players: [{ name: '', face: 'p01', role: 'kanzler', mode: 'junior', nat: 'deu' }] };
+    if (!setup) {
+      var last = MZ.Save.settings().lastSetup;
+      setup = last && last.players && last.players.length ? last : { realNames: false, players: [{ name: '', face: 'p01', role: 'kanzler', mode: 'junior', nat: 'deu' }] };
+      setup.players.forEach(function (q) { if (q.mode === 'erwachsen') q.mode = 'stratege'; });
+    }
+    setup.length = setup.length || 'normal'; setup.winShare = setup.winShare || MZ.WIN_SHARE;
     UI.show('setup');
     S.renderSetup();
   };
@@ -68,7 +74,10 @@
     var el = $('#setup-body');
     var nats = MZ.MAP.nations.slice().sort(function (a, b) { return (setup.realNames ? a.rname : a.fname).localeCompare(setup.realNames ? b.rname : b.fname, 'de'); });
     var html = '<div class="setup-top"><div class="seg" id="pcount">' + [1, 2, 3, 4].map(function (n) { return '<button class="' + (setup.players.length === n ? 'on' : '') + '" data-n="' + n + '">' + n + ' ' + (n === 1 ? 'Spieler' : 'Spieler') + '</button>'; }).join('') + '</div>' +
-      '<label class="toggle"><input type="checkbox" id="realnames"' + (setup.realNames ? ' checked' : '') + '><span></span> Echte Ländernamen</label></div><div class="pcards">';
+      '<label class="toggle"><input type="checkbox" id="realnames"' + (setup.realNames ? ' checked' : '') + '><span></span> Echte Ländernamen</label></div>' +
+      '<div class="setup-top setup-rules"><div><div class="pc-label">Spiellänge</div><div class="seg" id="s-len">' + Object.keys(MZ.LENGTHS).map(function (k) { var l = MZ.LENGTHS[k]; return '<button class="' + (setup.length === k ? 'on' : '') + '" data-len="' + k + '" title="' + esc(l.desc) + '">' + l.icon + ' ' + l.name + '</button>'; }).join('') + '</div><div class="pc-desc">' + esc(MZ.LENGTHS[setup.length].desc) + '</div></div>' +
+      '<div><div class="pc-label">Sieg bei</div><div class="seg" id="s-win">' + MZ.WIN_OPTS.map(function (w) { return '<button class="' + (setup.winShare === w.v ? 'on' : '') + '" data-win="' + w.v + '">' + w.name + '</button>'; }).join('') + '</div><div class="pc-desc">' + (setup.winShare >= 1 ? 'Gewonnen ist erst, wenn dir die ganze Welt gehört.' : 'Gewonnen, wenn dir ' + Math.round(setup.winShare * 100) + ' % aller Regionen gehören.') + '</div></div></div>' +
+      '<div class="pcards">';
     setup.players.forEach(function (p, i) {
       html += '<div class="pcard" style="--pc:' + MZ.PLAYER_COLORS[i] + '" data-i="' + i + '">' +
         '<div class="pc-head"><span class="pc-no">' + (i + 1) + '</span><input class="pc-name" maxlength="16" placeholder="Name" value="' + esc(p.name) + '"></div>' +
@@ -77,6 +86,9 @@
         '<div class="pc-desc">' + esc(MZ.ROLES[p.role].desc) + '</div>' +
         '<div class="pc-label">Modus</div><div class="seg modes">' + Object.keys(MZ.MODES).map(function (k) { var m = MZ.MODES[k]; return '<button class="' + (p.mode === k ? 'on' : '') + '" data-mode="' + k + '">' + m.name + ' <small>' + m.age + '</small></button>'; }).join('') + '</div>' +
         '<div class="pc-desc">' + esc(MZ.MODES[p.mode].desc) + '</div>' +
+        '<div class="pc-label">Schwierigkeit</div><div class="seg diffs">' + Object.keys(MZ.DIFF).map(function (k) { var d = MZ.DIFF[k]; return '<button class="' + ((p.diff || 'normal') === k ? 'on' : '') + '" data-diff="' + k + '">' + d.icon + ' ' + d.name + '</button>'; }).join('') + '</div>' +
+        '<div class="pc-desc">' + esc(MZ.DIFF[p.diff || 'normal'].desc) + '</div>' +
+        '<div class="pc-label">Geburtstag <small class="muted">(freiwillig – für eine Überraschung)</small></div>' + S.bdayPicker(p.bday, 'pc') +
         '<div class="pc-label">Land</div><div class="natpick">' + UI.flagSvgWrap(p.nat, setup.realNames) + '<select class="pc-nat">' + nats.map(function (n) {
           var taken = setup.players.some(function (q, j) { return j !== i && q.nat === n.id; });
           var d = difficulty(n.id);
@@ -92,11 +104,15 @@
       setup.players.length = n; S.renderSetup();
     }; });
     $('#realnames', el).onchange = function (e) { setup.realNames = e.target.checked; S.renderSetup(); };
+    $$('[data-len]', el).forEach(function (b) { b.onclick = function () { setup.length = b.dataset.len; S.renderSetup(); }; });
+    $$('[data-win]', el).forEach(function (b) { b.onclick = function () { setup.winShare = +b.dataset.win; S.renderSetup(); }; });
     $$('.pcard', el).forEach(function (card) {
       var p = setup.players[+card.dataset.i];
       $('.pc-name', card).oninput = function (e) { p.name = e.target.value; };
       $$('[data-face]', card).forEach(function (b) { b.onclick = function () { p.face = b.dataset.face; S.renderSetup(); }; });
       $$('[data-role]', card).forEach(function (b) { b.onclick = function () { p.role = b.dataset.role; S.renderSetup(); }; });
+      $$('[data-diff]', card).forEach(function (b) { b.onclick = function () { p.diff = b.dataset.diff; S.renderSetup(); }; });
+      S.bdayBind(card, 'pc', function (bd) { p.bday = bd; });
       $$('[data-mode]', card).forEach(function (b) { b.onclick = function () {
         var m = b.dataset.mode;
         if (m === 'erwachsen' && p.mode !== 'erwachsen') S.askPin(function () { p.mode = m; S.renderSetup(); });
@@ -104,6 +120,18 @@
       }; });
       $('.pc-nat', card).onchange = function (e) { p.nat = e.target.value; S.renderSetup(); };
     });
+  };
+  // Geburtstagsauswahl (Tag + Monat)
+  S.bdayPicker = function (bd, pre) {
+    bd = bd || {};
+    var days = '<option value="">Tag</option>'; for (var d = 1; d <= 31; d++) days += '<option value="' + d + '"' + (+bd.d === d ? ' selected' : '') + '>' + d + '.</option>';
+    var mons = '<option value="">Monat</option>' + MZ.MONTHS.map(function (m, i) { return '<option value="' + (i + 1) + '"' + (+bd.m === i + 1 ? ' selected' : '') + '>' + m + '</option>'; }).join('');
+    return '<div class="bday"><span>🎂</span><select class="' + pre + '-bd">' + days + '</select><select class="' + pre + '-bm">' + mons + '</select></div>';
+  };
+  S.bdayBind = function (box, pre, set) {
+    var sd = $('.' + pre + '-bd', box), sm = $('.' + pre + '-bm', box);
+    var f = function () { set(sd.value && sm.value ? { d: +sd.value, m: +sm.value } : null); };
+    sd.onchange = f; sm.onchange = f;
   };
   UI.flagSvgWrap = function (id, real) { var m = MZ.MAP_NAT[id]; return '<span class="flag big">' + UI.flagSvg(real ? m.flagR : m.flagF, m.color) + '</span>'; };
   function natDesc(id) {
@@ -138,7 +166,8 @@
       if (names[p.nat]) { UI.toast('Zwei Spieler haben dasselbe Land gewählt.', 'warn'); return; }
       names[p.nat] = 1;
     }
-    MZ.E.newGame({ players: MZ.clone(setup.players), realNames: setup.realNames });
+    var st = MZ.Save.settings(); st.lastSetup = MZ.clone(setup); MZ.Save.saveSettings(st);
+    MZ.E.newGame({ players: MZ.clone(setup.players), realNames: setup.realNames, length: setup.length, winShare: setup.winShare });
     MZ.Save.autosave();
     MZ.Game.beginTurn(true);
   };
@@ -210,12 +239,21 @@
       var i = MZ.Save.info(s);
       return '<div class="slot-row"><b>Platz ' + s + '</b><span>' + (i ? esc(i.date) + ' – ' + esc(i.players) : '<i>leer</i>') + '</span><button class="btn small" data-save="' + s + '">Speichern</button>' + (i ? '<button class="btn small" data-load="' + s + '">Laden</button>' : '') + '</div>';
     }).join('');
+    var me = MZ.curP(), G = MZ.G, ws = MZ.E.winShare(), df = MZ.DIFF[me.diff || 'normal'], ln = MZ.LENGTHS[G.length || 'normal'];
     var m = UI.modal({ title: '☰ Menü', wide: true, body:
+      '<h3>Du</h3><div class="slot-row"><b>Name</b><input class="pc-name" id="m-name" maxlength="16" value="' + esc(me.name) + '"><button class="btn small" id="m-name-ok">Ändern</button></div>' +
+      '<div class="slot-row"><b>Geburtstag</b>' + S.bdayPicker(me.bday, 'm') + '<span class="muted small">' + (me.bday ? '' : 'noch nicht eingetragen') + '</span></div>' +
+      '<p class="muted small">Dieses Spiel: ' + df.icon + ' ' + df.name + ' · ' + ln.icon + ' ' + ln.name + ' · Sieg bei ' + (ws >= 1 ? 'der ganzen Welt' : Math.round(ws * 100) + ' %') + '</p>' +
       '<h3>Speichern</h3><p class="muted">Das Spiel speichert nach jedem Zug automatisch.</p>' + rows +
       '<div class="slot-row"><b>Datei</b><span>Spielstand als Datei sichern (z. B. für ein anderes Gerät)</span><button class="btn small" id="m-exp">Exportieren</button></div>' +
       '<h3>Anzeige</h3><label class="toggle"><input type="checkbox" id="m-real"' + (MZ.G.realNames ? ' checked' : '') + '><span></span> Echte Ländernamen</label>' +
       '<p class="menu-ver">🏷️ ' + esc(MZ.verText()) + '</p>',
       buttons: [{ label: '❓ Hilfe', onClick: function () { S.help(); return true; } }, { label: '🏠 Hauptmenü', onClick: function () { MZ.Save.autosave(); S.title(); } }, { label: 'Weiterspielen', cls: 'primary' }] });
+    $('#m-name-ok', m.box).onclick = function () {
+      var n = $('#m-name', m.box).value.trim(); if (!n) { UI.toast('Bitte einen Namen eingeben.', 'warn'); return; }
+      me.name = n; MZ.Save.autosave(); MZ.Game.refresh(); UI.toast('Du heißt jetzt ' + esc(n) + '.', 'good');
+    };
+    S.bdayBind(m.box, 'm', function (bd) { me.bday = bd; me.gifts = me.gifts || {}; MZ.Save.autosave(); if (bd) UI.toast('🎂 Geburtstag gespeichert.', 'good'); });
     $$('[data-save]', m.box).forEach(function (b) { b.onclick = function () { if (MZ.Save.write(b.dataset.save)) { UI.toast('Gespeichert auf Platz ' + b.dataset.save + '.', 'good'); m.close(); S.menu(); } else UI.toast('Speichern fehlgeschlagen (Speicher voll?).', 'bad'); }; });
     $$('[data-load]', m.box).forEach(function (b) { b.onclick = function () { UI.confirm('Laden?', 'Der aktuelle Stand wird durch Platz ' + b.dataset.load + ' ersetzt.', 'Laden', function () { UI.closeAllModals(); S.loadSlot(b.dataset.load); }); }; });
     $('#m-exp', m.box).onclick = function () { MZ.Save.exportFile(); };

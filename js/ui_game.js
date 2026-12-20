@@ -60,6 +60,7 @@
     else if (card.type === 'election') Game.electionCard(p, card, done);
     else if (card.type === 'proposal') Game.proposalCard(p, card, done);
     else if (card.type === 'attentat') Game.attentatCard(p, card, done);
+    else if (card.type === 'gift') Game.giftCard(p, card, done);
     else done();
   };
   Game.afterOut = function () {
@@ -98,6 +99,15 @@
         var res = E.resolveCard(p, card, i);
         UI.modal({ cls: 'evresult', body: '<p>' + esc(res) + '</p>' + valuesMini(p), buttons: [{ label: 'Weiter', cls: 'primary' }], onClose: function () { done(); } });
       } }; }) });
+  };
+  // Geburtstag
+  Game.GIFT_IMG = 'ev_jubel';
+  Game.giftCard = function (p, card, done) {
+    var body = '<div class="ev-img" style="background-image:url(' + UI.img('events/' + Game.GIFT_IMG) + ')"><span class="ev-date">' + MZ.dateStr(MZ.G.turn) + '</span></div>' +
+      '<div class="ev-main gift-main"><div class="confetti">🎈🎉🎁🎊🎂🎊🎁🎉🎈</div><h2>' + (card.big ? '🎂 Alles Gute zum Geburtstag, ' + esc(p.name) + '!' : '🎁 Geburtstagsmonat!') + '</h2>' +
+      '<p class="ev-text">' + (card.big ? 'Heute ist dein großer Tag! Das ganze Land feiert – und alle haben Geschenke mitgebracht:' : 'Im ganzen Land wird auf dich angestoßen. Ein kleines Geschenk:') + '</p>' +
+      '<ul class="gift-list">' + card.items.map(function (x) { return '<li><span>' + x.icon + '</span> ' + esc(x.t) + '</li>'; }).join('') + '</ul></div>';
+    UI.modal({ cls: 'evcard gift', noClose: true, body: body, buttons: [{ label: 'Danke! 🎉', cls: 'primary', onClick: function () { done(); } }] });
   };
   // Attentat auf den Spieler
   Game.attentatCard = function (p, card, done) {
@@ -259,7 +269,7 @@
   function overview(p) {
     var h = '<div class="side-head"><div><h3>Lage</h3><small>' + esc(MZ.natName(p.nat)) + '</small></div></div>';
     var wars = MZ.enemiesOf(p.nat), allies = MZ.alliesOf(p.nat);
-    h += '<div class="kv"><span>Regionen</span><b>' + MZ.natRegions(p.nat).length + ' (' + Math.round(E.shareOfWorld(p.nat) * 100) + ' % – Ziel 75 %)</b></div>';
+    h += '<div class="kv"><span>Regionen</span><b>' + MZ.natRegions(p.nat).length + ' (' + Math.round(E.shareOfWorld(p.nat) * 100) + ' % – Ziel ' + (E.winShare() >= 1 ? 'ganze Welt' : Math.round(E.winShare() * 100) + ' %') + ')</b></div>';
     h += '<div class="kv"><span>Militärstärke</span><b>' + Math.round(MZ.natPower(p.nat)) + '</b></div>';
     var rs = p.research; if (rs.cur) h += '<div class="kv"><span>Forschung</span><b>' + MZ.TECHS[rs.cur].name + ' ' + Math.round(rs.pts) + '/' + MZ.TECHS[rs.cur].cost + '</b></div>';
     h += '<h4>Kriege</h4>' + (wars.length ? wars.map(function (n) { return '<div class="natrow" data-focus="' + n + '">' + UI.flag(n) + ' ' + esc(MZ.natName(n)) + '</div>'; }).join('') : '<div class="muted">Keine – noch herrscht Frieden.</div>');

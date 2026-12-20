@@ -35,6 +35,7 @@
     var foes = Object.keys(G.nations).filter(function (n) { return n !== p.nat && G.nations[n].alive && MZ.rel(p.nat, n) < -50; }).length;
     var t = 0.015 + wars * 0.015 + foes * 0.004 + Math.max(0, 45 - p.v.volk) / 450 + (p.mode !== 'junior' ? Math.max(0, 40 - p.v.elite) / 450 : 0);
     if (p.mode === 'junior') t *= 0.5;
+    t *= MZ.diff(p).threat;
     t *= 1 - D.guard(p) * 0.27;
     return MZ.clamp(t, 0.005, 0.25);
   };

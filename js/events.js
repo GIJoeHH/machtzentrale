@@ -206,7 +206,7 @@
     var lines = [EV.text(p, o.r, ctx)];
     applyEff(p, o.e, ctx);
     var hit = false;
-    if (o.risk) { if (MZ.chance(o.risk.p)) { hit = true; applyEff(p, o.risk.e, ctx); lines = [EV.text(p, o.risk.r, ctx)]; } }
+    if (o.risk) { if (MZ.chance(Math.min(0.95, o.risk.p * MZ.diff(p).risk))) { hit = true; applyEff(p, o.risk.e, ctx); lines = [EV.text(p, o.risk.r, ctx)]; } }
     if (o.run) { var extra = o.run(p, ctx, hit); if (extra) lines.push(extra); }
     return lines.join(' ');
   };

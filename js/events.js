@@ -191,20 +191,23 @@
     return out;
   };
   EV.ctx = function (p, card) {
-    if (!card.ctx) card.ctx = { nb: nb(p), rival: rival(p), occ: (occupied(p) || {}).id, land: MZ.pick(MZ.natRegions(p.nat)).id };
+    if (!card.ctx) card.ctx = { nb: nb(p), rival: rival(p), occ: (occupied(p) || {}).id, land: MZ.pick(MZ.natRegions(p.nat)).id, vars: card.vars || {} };
     return card.ctx;
   };
   EV.text = function (p, s, ctx) {
     return s.replace('{NB}', MZ.natName(ctx.nb)).replace(/\{NB\}/g, MZ.natName(ctx.nb)).replace(/\{RIVAL\}/g, MZ.natName(ctx.rival))
       .replace(/\{OCC\}/g, ctx.occ !== undefined ? MZ.regName(ctx.occ) : 'den neuen Gebieten').replace(/\{LAND\}/g, MZ.regName(ctx.land))
       .replace(/\{MIN:(\w+)\}/g, function (m, k) { return MZ.minName(p, k); })
+      .replace(/\{V:(\w+)\}/g, function (m, k) { return (ctx.vars || {})[k] || ''; })
       .replace(/Herr Kanzler/g, MZ.title(p));
   };
   EV.apply = function (p, card, i) {
     var ev = EV.byId[card.id], o = ev.opts[i], ctx = EV.ctx(p, card);
     var lines = [EV.text(p, o.r, ctx)];
     applyEff(p, o.e, ctx);
-    if (o.risk) { if (MZ.chance(o.risk.p)) { applyEff(p, o.risk.e, ctx); lines = [EV.text(p, o.risk.r, ctx)]; } }
+    var hit = false;
+    if (o.risk) { if (MZ.chance(o.risk.p)) { hit = true; applyEff(p, o.risk.e, ctx); lines = [EV.text(p, o.risk.r, ctx)]; } }
+    if (o.run) { var extra = o.run(p, ctx, hit); if (extra) lines.push(extra); }
     return lines.join(' ');
   };
   function applyEff(p, e, ctx) {

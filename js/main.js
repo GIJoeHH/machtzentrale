@@ -2,7 +2,7 @@
 (function () {
   function boot() {
     MZ.prepareMap();
-    MZ.UI.$('#ver').textContent = MZ.VERSION + (MZ.BUILD ? ' · Build ' + MZ.BUILD.slice(0, 6) : '');
+    MZ.UI.$('#ver').textContent = MZ.verText();
     MZ.UI.$('#setup-back').onclick = MZ.Screens.title;
     MZ.UI.$('#setup-start').onclick = MZ.Screens.startGame;
     MZ.Game.bind();

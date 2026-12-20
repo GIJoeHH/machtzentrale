@@ -65,7 +65,8 @@ small { display: block; }
 .tagline { color: var(--gold); letter-spacing: .15em; text-transform: uppercase; font-size: .95em; margin: 0 0 14px; text-shadow: 0 2px 8px #000; }
 .title-btns { display: flex; flex-direction: column; gap: 10px; width: min(380px, 90vw); }
 .title-btns .btn small { display: block; }
-.version { position: absolute; right: 12px; bottom: calc(8px + var(--safe-b)); color: var(--muted); font-size: .8em; }
+.version { position: absolute; right: 12px; bottom: calc(8px + var(--safe-b)); color: #cfe0ff; font-size: .9em; background: rgba(0,0,0,.45); padding: 4px 10px; border-radius: 10px; }
+.menu-ver { margin-top: 14px; text-align: center; color: #cfe0ff; font-size: .9em; }
 
 /* Einrichtung */
 #setup { background: radial-gradient(ellipse at top, #13284a, var(--bg)); overflow: auto; }
@@ -393,3 +394,4 @@ table.world tr.me { background: rgba(217,164,65,.15); }
 .desk-box .threat .bar { width: 100%; }
 .pick-row span.ustone, .uchip span.ustone { flex: none; }
 .desk-pic { height: 110px; margin: -12px -14px 10px; border-radius: 12px 12px 0 0; background-size: cover; background-position: center; }
+.threat .bar { height: 8px; min-height: 8px; flex: none; width: 100%; }

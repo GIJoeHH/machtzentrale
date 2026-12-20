@@ -46,8 +46,12 @@
     return best;
   }
   // Zu Beginn eines Spielerzugs: vielleicht ein Attentat (frühestens im 3. Monat)
+  D.extra = [];   // weitere Bereiche: { show(p), html(p), bind(box, p, rerender) }
+  D.onTurn = [];  // weitere Prüfungen zu Zugbeginn: function (p)
   D.turnStart = function (p) {
-    if (MZ.G.turn < 3 || p.out) return;
+    if (p.out) return;
+    D.onTurn.forEach(function (f) { f(p); });
+    if (MZ.G.turn < 3) return;
     if (MZ.chance(D.threat(p))) p.cards.unshift({ type: 'attentat', by: suspect(p) });
   };
   // Ausgang würfeln: vereitelt / verletzt / tödlich

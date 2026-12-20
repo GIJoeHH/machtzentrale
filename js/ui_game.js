@@ -88,9 +88,11 @@
     var ev = MZ.EV.byId[card.id], ctx = MZ.EV.ctx(p, card);
     var txt = MZ.EV.text(p, junior() && ev.tj ? ev.tj : ev.t, ctx);
     var min = MZ.MINISTERS.filter(function (m) { return m.key === ev.who; })[0];
+    var sp = ev.speaker ? ev.speaker(p, ctx) : null;
+    var who = sp ? sp.face + '<div><small>' + esc(sp.role) + '</small><b>' + esc(sp.name) + '</b></div>' : UI.ministerFace(p, ev.who, ev.mood, 'md') + '<div><small>' + esc(min.ressort) + '</small><b>' + esc(MZ.minName(p, ev.who)) + '</b></div>';
     UI.modal({ cls: 'evcard', noClose: true, body:
-      '<div class="ev-img" style="background-image:url(' + UI.img('events/' + ev.img) + ')"><span class="ev-date">' + MZ.dateStr(MZ.G.turn) + '</span></div>' +
-      '<div class="ev-main"><div class="ev-who">' + UI.ministerFace(p, ev.who, ev.mood, 'md') + '<div><small>' + esc(min.ressort) + '</small><b>' + esc(MZ.minName(p, ev.who)) + '</b></div></div>' +
+      '<div class="ev-img" style="background-image:url(' + (ev.imgSrc || UI.img('events/' + ev.img)) + ')"><span class="ev-date">' + MZ.dateStr(MZ.G.turn) + '</span></div>' +
+      '<div class="ev-main"><div class="ev-who">' + who + '</div>' +
       '<h2>' + esc(ev.title) + '</h2><p class="ev-text">' + esc(txt) + '</p></div>',
       buttons: ev.opts.map(function (o, i) { return { label: esc(MZ.EV.text(p, o.l, ctx)) + (junior() ? hint(o) : ''), cls: 'opt', onClick: function () {
         var res = E.resolveCard(p, card, i);
@@ -604,11 +606,13 @@
       var tn = o.noTarget ? null : nat, err = D.opCheck(p, k, tn);
       return '<button class="act' + (err ? ' dis' : '') + '" data-op="' + k + '"' + (err ? ' title="' + esc(err) + '"' : '') + '><span class="ai">' + o.icon + '</span><b>' + o.name + '</b><small>' + o.desc + '</small><em>' +
         o.spez + ' Spezialeinheiten · 1 AP' + (err ? '' : ' · Chance ' + Math.round(D.opChance(p, k, tn) * 100) + ' %') + '</em></button>';
-    }).join('') + '</div></section></div>';
-    return h;
+    }).join('') + '</div></section>';
+    MZ.Desk.extra.forEach(function (x) { if (!x.show || x.show(p)) h += x.html(p); });
+    return h + '</div>';
   };
   ROOMS.desk.bind = function (box, p, nat, rerender, m) {
     var D = MZ.Desk;
+    D.extra.forEach(function (x) { if (x.bind && (!x.show || x.show(p))) x.bind(box, p, function () { rerender(nat); }); });
     var cur = ($('.desk-targets .on', box) || {}).dataset; nat = cur ? cur.nat : nat;
     $$('[data-nat]', box).forEach(function (b) { b.onclick = function () { rerender(b.dataset.nat); }; });
     var pb = $('#dk-press', box); if (pb) pb.onclick = function () {

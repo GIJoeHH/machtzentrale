@@ -213,7 +213,8 @@
     var m = UI.modal({ title: '☰ Menü', wide: true, body:
       '<h3>Speichern</h3><p class="muted">Das Spiel speichert nach jedem Zug automatisch.</p>' + rows +
       '<div class="slot-row"><b>Datei</b><span>Spielstand als Datei sichern (z. B. für ein anderes Gerät)</span><button class="btn small" id="m-exp">Exportieren</button></div>' +
-      '<h3>Anzeige</h3><label class="toggle"><input type="checkbox" id="m-real"' + (MZ.G.realNames ? ' checked' : '') + '><span></span> Echte Ländernamen</label>',
+      '<h3>Anzeige</h3><label class="toggle"><input type="checkbox" id="m-real"' + (MZ.G.realNames ? ' checked' : '') + '><span></span> Echte Ländernamen</label>' +
+      '<p class="menu-ver">🏷️ ' + esc(MZ.verText()) + '</p>',
       buttons: [{ label: '❓ Hilfe', onClick: function () { S.help(); return true; } }, { label: '🏠 Hauptmenü', onClick: function () { MZ.Save.autosave(); S.title(); } }, { label: 'Weiterspielen', cls: 'primary' }] });
     $$('[data-save]', m.box).forEach(function (b) { b.onclick = function () { if (MZ.Save.write(b.dataset.save)) { UI.toast('Gespeichert auf Platz ' + b.dataset.save + '.', 'good'); m.close(); S.menu(); } else UI.toast('Speichern fehlgeschlagen (Speicher voll?).', 'bad'); }; });
     $$('[data-load]', m.box).forEach(function (b) { b.onclick = function () { UI.confirm('Laden?', 'Der aktuelle Stand wird durch Platz ' + b.dataset.load + ' ersetzt.', 'Laden', function () { UI.closeAllModals(); S.loadSlot(b.dataset.load); }); }; });

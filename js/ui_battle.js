@@ -3,16 +3,18 @@
   var UI = MZ.UI, B = MZ.Battle, BU = MZ.BattleUI = {};
   var $ = UI.$, $$ = UI.$$, esc = MZ.esc;
   var b = null, onDone = null, sel = null, busy = false, disp = null;
-  var TERR_IMG = { ebene: 't_ebene', wald: 't_wald', berg: 't_berg', stadt: 't_stadt', wasser: 't_wasser', sand: 't_ebene', schnee: 't_ebene' };
+  var TERR_IMG = { ebene: 't_ebene', wald: 't_wald', berg: 't_berg', stadt: 't_stadt', wasser: 't_wasser', sand: 't_ebene', schnee: 't_ebene', matsch: 't_ebene' };
 
   BU.start = function (battle, done) {
     b = battle; onDone = done; sel = null; busy = false; disp = null;
     UI.closeAllModals();
     UI.show('battle');
     var m = b.meta;
-    $('#bt-title').innerHTML = UI.flag(m.attNat) + ' ' + esc(MZ.natShort(m.attNat)) + ' <span class="vs-x">gegen</span> ' + UI.flag(m.defNat) + ' ' + esc(MZ.natShort(m.defNat)) + '<small>Schlacht um ' + esc(MZ.regName(m.to)) + '</small>';
+    $('#bt-title').innerHTML = UI.flag(m.attNat) + ' ' + esc(MZ.natShort(m.attNat)) + ' <span class="vs-x">gegen</span> ' + UI.flag(m.defNat) + ' ' + esc(MZ.natShort(m.defNat)) + '<small>' + (b.naval ? '⚓ Seeschlacht vor ' : 'Schlacht um ') + esc(MZ.regName(m.to)) + ' · <span class="wx" title="' + esc(B.wdesc(b)) + '">' + B.WEATHER[b.weather].icon + ' ' + B.WEATHER[b.weather].name + '</span></small>';
     var board = $('#board');
     board.innerHTML = '';
+    board.classList.remove('w-sonne', 'w-regen', 'w-nebel', 'w-schnee'); board.classList.add('w-' + b.weather);
+    if (b.weather !== 'sonne') setTimeout(function () { UI.toast(B.WEATHER[b.weather].icon + ' ' + esc(B.WEATHER[b.weather].name) + ': ' + esc(B.wdesc(b)), ''); }, 300);
     for (var y = 0; y < B.H; y++) for (var x = 0; x < B.W; x++) {
       var t = b.grid[y][x];
       var c = document.createElement('div');

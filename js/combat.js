@@ -11,6 +11,26 @@
     schnee: [['schnee', 72], ['wald', 16], ['berg', 12]]
   };
   B.W = W; B.H = H;
+  // ---------- Wetter ----------
+  B.WEATHER = {
+    sonne: { name: 'Sonnenschein', icon: '☀️', desc: 'Klare Sicht, fester Boden.' },
+    regen: { name: 'Starkregen', icon: '🌧️', desc: 'Matschiger Boden: Infanterie und Panzer kommen schlecht voran und kämpfen schwächer. Flieger und Artillerie treffen schlechter.' },
+    nebel: { name: 'Dichter Nebel', icon: '🌫️', desc: 'Kaum Sicht: Alle Fernwaffen schießen 1 Feld weniger weit.' },
+    schnee: { name: 'Schneesturm', icon: '❄️', desc: 'Eisige Kälte: Fahrzeuge kommen langsamer voran, alle kämpfen etwas schwächer.' }
+  };
+  B.wdesc = function (b) { return b.naval && b.weather === 'regen' ? 'Hoher Seegang: Flieger treffen schlechter.' : B.WEATHER[b.weather].desc; };
+  B.pickWeather = function (rid, naval) {
+    var m = MZ.MAP.regions[rid] || {}, lat = m.lat || 30, terr = m.terrain || 'flach';
+    var mon = MZ.G ? MZ.G.turn % 12 : 6, north = lat >= 0, al = Math.abs(lat);
+    var winter = north ? (mon === 11 || mon <= 1) : (mon >= 5 && mon <= 7);
+    var wet = north ? (mon >= 2 && mon <= 4) || (mon >= 8 && mon <= 10) : (mon >= 8 && mon <= 10) || (mon >= 2 && mon <= 4);
+    var w;
+    if (terr === 'wueste') w = [['sonne', 85], ['nebel', 15]];
+    else if (terr === 'schnee' || (winter && al > 40)) w = [['schnee', 45], ['nebel', 15], ['sonne', 40]];
+    else w = [['regen', wet ? 34 : 22], ['nebel', 14], ['sonne', wet ? 52 : 64]].concat(winter && al > 30 ? [['schnee', 12]] : []);
+    if (naval) w = w.filter(function (x) { return x[0] !== 'schnee'; });
+    return pickW(w);
+  };
 
   function pickW(list) { var t = MZ.sum(list, function (x) { return x[1]; }), r = MZ.rng() * t; for (var i = 0; i < list.length; i++) { r -= list[i][1]; if (r <= 0) return list[i][0]; } return list[0][0]; }
 
@@ -19,7 +39,8 @@
     var mreg = MZ.MAP.regions[o.to];
     var terr = mreg ? mreg.terrain : 'flach';
     var anySea = MZ.UNIT_ORDER.some(function (k) { return MZ.UNITS[k].sea && (has(o.attUnits, k) || has(o.defUnits, k)); });
-    var b = { w: W, h: H, terrain: terr, grid: [], units: [], reserve: { att: [], def: [] }, orbit: [], side: 'att', round: 1, log: [], winner: null,
+    var weather = o.weather || B.pickWeather(o.to, o.naval);
+    var b = { w: W, h: H, terrain: terr, weather: weather, naval: !!o.naval, grid: [], units: [], reserve: { att: [], def: [] }, orbit: [], side: 'att', round: 1, log: [], winner: null,
       human: { att: !!o.humanAtt, def: !!o.humanDef }, gen: { att: !!o.genAtt, def: !!o.genDef }, junior: { att: !!o.juniorAtt, def: !!o.juniorDef },
       sturm: { att: false, def: false }, luck: { att: false, def: false }, sturmNow: null, nid: 1, meta: o, water: anySea, events: [] };
     var city = mreg && (MZ.G.nations[mreg.nat] && MZ.G.nations[mreg.nat].capital === o.to || (MZ.G.regions[o.to] && MZ.G.regions[o.to].dev > 0));
@@ -29,15 +50,20 @@
         var t = pickW(TERRAIN_MIX[terr] || TERRAIN_MIX.flach);
         if (x < DEPLOY || x >= W - DEPLOY) { if (t === 'berg') t = terr === 'wueste' ? 'sand' : terr === 'schnee' ? 'schnee' : 'ebene'; }
         if (b.water && y === 0) t = 'wasser';
+        if (weather === 'regen' && (t === 'ebene' || t === 'sand') && MZ.rng() < 0.55) t = 'matsch';
+        if (weather === 'schnee' && t === 'ebene' && MZ.rng() < 0.6) t = 'schnee';
+        if (b.naval) t = 'wasser';
         row.push(t);
       }
       b.grid.push(row);
     }
-    if (city) { var cx = W - 3, cy = 2 + Math.floor(MZ.rng() * 3); [[0, 0], [0, 1], [-1, 0], [1, 1]].forEach(function (d) { var yy = cy + d[1], xx = cx + d[0]; if (yy > 0 && yy < H) b.grid[yy][xx] = 'stadt'; }); }
+    if (city && !b.naval) { var cx = W - 3, cy = 2 + Math.floor(MZ.rng() * 3); [[0, 0], [0, 1], [-1, 0], [1, 1]].forEach(function (d) { var yy = cy + d[1], xx = cx + d[0]; if (yy > 0 && yy < H) b.grid[yy][xx] = 'stadt'; }); }
     ['att', 'def'].forEach(function (sd) { var pl = MZ.playerOfNat(sd === 'att' ? o.attNat : o.defNat); if (pl && pl.flags && pl.flags.glueck && (sd === 'att' ? o.humanAtt : o.humanDef)) { b.luck[sd] = true; delete pl.flags.glueck; } });
+    b.log.push(B.WEATHER[weather].icon + ' ' + B.WEATHER[weather].name + ': ' + B.wdesc(b));
+    if (b.naval) b.log.push('⚓ Seeschlacht! Nur Schiffe und Flieger kämpfen. Verliert der Angreifer, sinken seine Transporter.');
     addSide(b, 'att', o.attUnits);
     var du = MZ.clone(o.defUnits || {});
-    if (!MZ.ucount(du)) { du = { inf: 1 }; b.militia = true; }
+    if (!MZ.ucount(du) && !b.naval) { du = { inf: 1 }; b.militia = true; }
     addSide(b, 'def', du);
     deployReserve(b, 'att'); deployReserve(b, 'def');
     b.units.forEach(function (u) { if (u.side === 'att') { u.moved = false; u.acted = false; } });
@@ -47,6 +73,7 @@
   function addSide(b, side, units) {
     MZ.UNIT_ORDER.forEach(function (k) {
       var n = units[k] || 0;
+      if (MZ.UNITS[k].stock) n = 0;
       for (var i = 0; i < n; i++) {
         var d = MZ.UNITS[k], u = { id: b.nid++, side: side, type: k, hp: d.hp, x: -1, y: -1, moved: false, acted: false };
         if (d.orbit) { u.x = -9; b.orbit.push(u); b.units.push(u); }
@@ -89,7 +116,9 @@
     if (u.type === 'spez') return 1;
     if (t === 'berg') return VEHICLE[u.type] ? 99 : 2;
     if (t === 'wald') return VEHICLE[u.type] ? 2 : (u.type === 'inf' ? 1 : 2);
-    if (t === 'schnee' || t === 'sand') return VEHICLE[u.type] ? 1.5 : 1;
+    if (t === 'matsch') return VEHICLE[u.type] ? 2.5 : 2;
+    if (t === 'schnee' || t === 'sand') return VEHICLE[u.type] ? (b.weather === 'schnee' ? 2 : 1.5) : 1;
+    if (b.weather === 'schnee' && VEHICLE[u.type]) return 1.5;
     return 1;
   }
   // Erreichbare Felder (Dijkstra, 8 Richtungen)
@@ -117,17 +146,19 @@
     // doppelte entfernen
     var seen = {}; return out.filter(function (p) { var k = p[0] + ',' + p[1]; if (seen[k]) return false; seen[k] = 1; return true; });
   };
-  function canHit(att, tgt, dd) {
+  B.range = function (b, u) { var d = MZ.UNITS[u.type]; if (d.orbit) return 99; return b && b.weather === 'nebel' && d.rng > 1 ? d.rng - 1 : d.rng; };
+  function canHit(att, tgt, dd, b) {
     var d = MZ.UNITS[att.type];
     if (d.orbit) return true;
-    if (dd > d.rng || dd < (d.min || 1)) return false;
+    var mn = Math.min(d.min || 1, B.range(b, att));
+    if (dd > B.range(b, att) || dd < mn) return false;
     // Artillerie und Panzer treffen Flieger kaum – erlaubt, aber schwach (über MULT)
     return true;
   }
   B.targets = function (b, u, fx, fy) {
     if (u.acted) return [];
     if (fx === undefined) { fx = u.x; fy = u.y; }
-    return b.units.filter(function (t) { return t.hp > 0 && t.side !== u.side && t.x >= 0 && canHit(u, t, dist(fx, fy, t.x, t.y)); });
+    return b.units.filter(function (t) { return t.hp > 0 && t.side !== u.side && t.x >= 0 && canHit(u, t, dist(fx, fy, t.x, t.y), b); });
   };
   function terrDef(b, t) {
     var d = MZ.UNITS[t.type]; if (d.air || t.x < 0) return 1;
@@ -146,6 +177,12 @@
     if (b.sturmNow === a.side) base *= 1.3;
     if (b.luck && b.luck[a.side]) base *= 1.35;
     if (b.luck && b.luck[t.side]) base *= 0.8;
+    if (b.weather === 'regen') {
+      if (da.air) base *= 0.75;
+      else if (a.type === 'art') base *= 0.85;
+      if (!da.air && !da.sea && a.x >= 0 && b.grid[a.y] && b.grid[a.y][a.x] === 'matsch') base *= 0.8;
+    }
+    if (b.weather === 'schnee') base *= 0.9;
     if (counter) base *= 0.5;
     var dmg = base * 1.6 - dt.def * terrDef(b, t) * 0.6;
     return Math.max(1, Math.round(dmg));
@@ -166,7 +203,7 @@
     if (t.hp <= 0) { line += ' – zerstört!'; }
     else if (!MZ.UNITS[u.type].orbit) {
       var dd = dist(u.x, u.y, t.x, t.y);
-      if (canHit(t, u, dd) && MZ.UNITS[t.type].rng >= dd && !MZ.UNITS[t.type].orbit) {
+      if (canHit(t, u, dd, b) && B.range(b, t) >= dd && !MZ.UNITS[t.type].orbit) {
         var c = B.damage(b, t, u, true); u.hp -= c; line += ', Gegenfeuer −' + c + (u.hp <= 0 ? ' – zerstört!' : '');
         b.events.push({ k: 'hit', id: t.id, tid: u.id, dmg: c, x: u.x, y: u.y, kill: u.hp <= 0 });
       }
@@ -214,7 +251,7 @@
       var enemies = B.alive(b, side === 'att' ? 'def' : 'att').filter(function (e) { return e.x >= 0; });
       opts.push([u.x, u.y]);
       opts.forEach(function (p) {
-        var ts = b.units.filter(function (t) { return t.hp > 0 && t.side !== side && t.x >= 0 && canHit(u, t, dist(p[0], p[1], t.x, t.y)); });
+        var ts = b.units.filter(function (t) { return t.hp > 0 && t.side !== side && t.x >= 0 && canHit(u, t, dist(p[0], p[1], t.x, t.y), b); });
         var s = 0;
         if (ts.length) { var bt = null, bv = -1; ts.forEach(function (t) { var v = Math.min(B.damage(b, u, t, false, true), t.hp) + (B.damage(b, u, t, false, true) >= t.hp ? 10 : 0); if (v > bv) { bv = v; bt = t; } }); s = 100 + bv; }
         else { var nd = 99; enemies.forEach(function (e) { nd = Math.min(nd, dist(p[0], p[1], e.x, e.y)); }); s = -nd * 3; }

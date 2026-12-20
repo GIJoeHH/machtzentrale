@@ -21,6 +21,7 @@
       if (!G.nations[id].alive) return;
       G.regions.forEach(function (r) { if (r.owner === id) r.moved = {}; });
       recruit(id);
+      rockets(id, agg);
       reinforce(id);
       fight(id, agg, attacksOnHumans);
       diplomacy(id, agg);
@@ -62,6 +63,27 @@
       var o = {}; o[t] = 1; MZ.addUnits(r.units, o); r.moved[t] = (r.moved[t] || 0) + 1;
       budget -= c; gn.money -= c;
     }
+  }
+
+  // Flugabwehrraketen für die Hauptstadt, Raketenangriffe auf Spieler im Krieg
+  function rockets(id, agg) {
+    var gn = MZ.nat(id), enemies = MZ.enemiesOf(id); if (!enemies.length) return;
+    var cap = MZ.reg(gn.capital);
+    if (cap && cap.owner === id && !(cap.units.flarak > 0) && gn.money > 45 && MZ.chance(0.25)) { MZ.addUnits(cap.units, { flarak: 1 }); gn.money -= MZ.UNITS.flarak.cost; }
+    var humans = enemies.map(MZ.playerOfNat).filter(function (h) { return h && !h.out && h.mode !== 'junior'; });
+    if (!humans.length || gn.money < 35) return;
+    var h = MZ.pick(humans);
+    if (!MZ.chance(0.1 * agg * MZ.diff(h).aggr)) return;
+    var mine = MZ.natRegions(id), best = null;
+    for (var i = 0; i < mine.length && !best; i++) {
+      var d = MZ.Air.dist(mine[i].id, MZ.Air.MISSILE_RANGE);
+      var tg = MZ.natRegions(h.nat).filter(function (r) { return d[r.id] !== undefined; }).sort(function (a, b) { return MZ.ucount(b.units) - MZ.ucount(a.units); })[0];
+      if (tg) best = { from: mine[i], to: tg };
+    }
+    if (!best) return;
+    var n = 1 + (MZ.chance(0.4) ? 1 : 0); gn.money -= MZ.UNITS.rakete.cost * n;
+    MZ.addUnits(best.from.units, { rakete: n });
+    MZ.Air.launch(id, best.from.id, best.to.id, n);
   }
 
   function reinforce(id) {
@@ -106,9 +128,12 @@
         return;
       }
       MZ.addUnits(r.units, take, -1);
-      var b = MZ.Battle.create({ attNat: id, defNat: t.owner, attUnits: take, defUnits: t.units, to: t.id, from: r.id });
+      var bt0 = { attNat: id, defNat: t.owner, attUnits: take, defUnits: MZ.clone(t.units), to: t.id, from: r.id };
+      var nv = E.preBattle(bt0);
+      if (nv && nv.won === false) return;
+      var b = MZ.Battle.create(bt0);
       var res = MZ.Battle.auto(b);
-      E.applyBattle({ attNat: id, defNat: t.owner, from: r.id, to: t.id }, res);
+      E.applyBattle(bt0, res);
     });
   }
 

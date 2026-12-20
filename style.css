@@ -403,3 +403,14 @@ table.world tr.me { background: rgba(217,164,65,.15); }
 .gift-list { list-style: none; padding: 0; margin: 10px 0 0; display: grid; gap: 6px; }
 .gift-list li { background: rgba(255,215,90,.1); border: 1px solid rgba(255,215,90,.35); border-radius: 10px; padding: 8px 10px; }
 .gift-list li span { margin-right: 6px; }
+/* Wetter auf dem Schlachtfeld */
+.cell.t-matsch { filter: sepia(.9) saturate(1.4) hue-rotate(-12deg) brightness(.55); }
+.cell.t-schnee { filter: grayscale(1) brightness(1.7) contrast(.8); }
+#board { position: relative; }
+#board.w-regen::after, #board.w-schnee::after, #board.w-nebel::after { content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 5; border-radius: inherit; }
+#board.w-regen::after { background-image: repeating-linear-gradient(105deg, rgba(170,200,255,.28) 0 1px, transparent 1px 14px); background-size: 40px 40px; animation: rain .35s linear infinite; }
+#board.w-schnee::after { background-image: radial-gradient(#fff 1.2px, transparent 1.6px), radial-gradient(#fff 1px, transparent 1.4px); background-size: 38px 38px, 23px 23px; background-position: 0 0, 11px 7px; opacity: .7; animation: snow 3s linear infinite; }
+#board.w-nebel::after { background: radial-gradient(ellipse at center, rgba(210,220,235,.12), rgba(210,220,235,.42)); }
+@keyframes rain { from { background-position: 0 0; } to { background-position: -10px 40px; } }
+@keyframes snow { from { background-position: 0 0, 11px 7px; } to { background-position: 8px 38px, 3px 30px; } }
+.wx { white-space: nowrap; }

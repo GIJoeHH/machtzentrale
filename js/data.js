@@ -13,23 +13,26 @@ MZ.UNITS = {
   bomber: { name: 'Bomber',            hp: 12, atk: 9, def: 3, mv: 4, rng: 2, cost: 24, air: true, img: 'bomber', emoji: '🛩️', desc: 'Bombardiert Ziele bis 3 Regionen weit (vom Luftverlade-Hub 5).' },
   fallschirm: { name: 'Fallschirmjäger', hp: 9, atk: 5, def: 3, mv: 3, rng: 1, cost: 9, para: true, img: 'fallschirm', emoji: '🪂', desc: 'Springt vom Luftverlade-Hub bis zu 3 Regionen weit ab.' },
   traeger: { name: 'Flugzeugträger',   hp: 26, atk: 7, def: 7, mv: 2, rng: 3, cost: 40, sea: true, img: 'traeger', emoji: '🛳️', desc: 'Schwimmender Hub an der Küste. Bringt Truppen über den Ozean.' },
+  rakete: { name: 'Marschflugkörper',  hp: 4,  atk: 0, def: 0, mv: 0, rng: 0, cost: 14, img: 'marschflug', emoji: '🚀', noimg: true, fixed: true, stock: true, desc: 'Einmalwaffe: trifft Ziele bis 6 Regionen weit. Bleibt im Lager, bis du sie abfeuerst.' },
+  flarak: { name: 'Flugabwehrraketen', hp: 14, atk: 8, def: 6, mv: 0, rng: 3, cost: 18, img: 'flarak', emoji: '🛡️', noimg: true, fixed: true, city: true, desc: 'Schützt eine Stadt vor Raketen, Bombern und Fliegern. Fest eingebaut, nicht verlegbar.' },
   robo:   { name: 'Roboterarmee',      hp: 22, atk: 8, def: 7, mv: 2, rng: 1, cost: 26, img: 'robo', tech: 'robo', desc: 'Zukunftstechnik: fast unzerstörbar.' },
   drohne: { name: 'Riesendrohne',      hp: 12, atk: 9, def: 4, mv: 5, rng: 2, cost: 28, air: true, img: 'drohne', tech: 'drohne', desc: 'Fliegt weit und trifft aus der Ferne.' },
   laser:  { name: 'Weltraumlaser',     hp: 30, atk: 12, def: 9, mv: 0, rng: 99, cost: 60, img: 'laser', tech: 'laser', orbit: true, desc: 'Kreist im All und trifft jedes Feld.' }
 };
-MZ.UNIT_ORDER = ['inf', 'panzer', 'art', 'heli', 'flak', 'jet', 'bomber', 'spez', 'fallschirm', 'marine', 'traeger', 'robo', 'drohne', 'laser'];
+MZ.UNIT_ORDER = ['inf', 'panzer', 'art', 'heli', 'flak', 'flarak', 'jet', 'bomber', 'rakete', 'spez', 'fallschirm', 'marine', 'traeger', 'robo', 'drohne', 'laser'];
 // Stärken und Schwächen: Faktor für den Schaden Angreifer → Ziel
 MZ.MULT = {
-  panzer: { inf: 1.5, spez: 1.3, art: 1.3, heli: 0.4, jet: 0.4, drohne: 0.4 },
+  panzer: { inf: 1.5, spez: 1.3, art: 1.3, flarak: 1.3, heli: 0.4, jet: 0.4, drohne: 0.4 },
   inf:    { panzer: 0.6, robo: 0.5, heli: 0.5, jet: 0.4, drohne: 0.5 },
   art:    { panzer: 1.4, inf: 1.1, flak: 1.2, heli: 0.2, jet: 0.1, drohne: 0.2 },
   heli:   { panzer: 1.7, art: 1.3, flak: 0.6, jet: 0.6 },
+  flarak: { heli: 2.8, jet: 2.8, drohne: 2.8, bomber: 3, fallschirm: 1.6, inf: 0.2, panzer: 0.15, spez: 0.2, art: 0.2, robo: 0.1, marine: 0.3, traeger: 0.3 },
   flak:   { heli: 2.6, jet: 2.4, drohne: 2.4, bomber: 2.6, inf: 0.7, panzer: 0.5 },
   jet:    { heli: 1.5, jet: 1.1, art: 1.3, flak: 0.7, drohne: 1.4, bomber: 1.7 },
   bomber: { inf: 1.3, panzer: 1.4, art: 1.5, flak: 0.6, jet: 0.3, heli: 0.4, drohne: 0.4, marine: 1.2, traeger: 1.2 },
   fallschirm: { panzer: 0.6, robo: 0.5, heli: 0.5, jet: 0.4, drohne: 0.5, bomber: 0.4, art: 1.3 },
   traeger: { inf: 1.0, art: 1.1, heli: 0.9, jet: 0.9, bomber: 1.2 },
-  spez:   { art: 1.6, flak: 1.4, inf: 1.2, heli: 0.4, jet: 0.3 },
+  spez:   { art: 1.6, flak: 1.4, flarak: 1.6, inf: 1.2, heli: 0.4, jet: 0.3 },
   marine: { inf: 1.1, art: 1.2, heli: 0.5, jet: 0.4 },
   robo:   { inf: 1.6, panzer: 1.2, heli: 0.6, jet: 0.5 },
   drohne: { panzer: 1.5, art: 1.5, flak: 0.8 },

@@ -57,6 +57,52 @@
     return ok('✈️ Luftverlade-Hub in ' + MZ.regName(rid) + ' fertig! Von hier aus erreichen Flieger und Fallschirmjäger Ziele bis zu ' + A.RANGE + ' Regionen weit.');
   };
 
+  // ---------- Marschflugkörper ----------
+  A.MISSILE_RANGE = 6;
+  A.missileTargets = function (p, from) {
+    var r = MZ.reg(from); if (!r || (r.units.rakete || 0) <= 0) return [];
+    var d = A.dist(from, A.MISSILE_RANGE), out = [];
+    Object.keys(d).forEach(function (id) { id = +id; var t = MZ.reg(id); if (id !== from && t.owner !== p.nat && MZ.atWar(p.nat, t.owner)) out.push({ id: id, attack: true, air: true, missile: true }); });
+    return out;
+  };
+  // Abfeuern: n Raketen von 'from' auf 'to'. Flugabwehrraketen fangen viele ab, Flak einige.
+  A.launch = function (natId, from, to, n) {
+    var a = MZ.reg(from), t = MZ.reg(to);
+    n = Math.min(n || 1, a.units.rakete || 0);
+    if (n <= 0) return fail('Keine Marschflugkörper im Lager.');
+    a.units.rakete -= n; if (!a.units.rakete) delete a.units.rakete;
+    var slots = (t.units.flarak || 0) * 2, intercepted = 0, hits = 0;
+    for (var i = 0; i < n; i++) {
+      if (slots > 0) { slots--; if (MZ.chance(0.72)) { intercepted++; continue; } }
+      if ((t.units.flak || 0) > 0 && MZ.chance(Math.min(0.4, t.units.flak * 0.06))) { intercepted++; continue; }
+      hits++;
+    }
+    var killed = {}, kc = 0;
+    for (var h = 0; h < hits; h++) {
+      var k2 = 1 + (MZ.rng() < 0.5 ? 1 : 0);
+      for (var j = 0; j < k2; j++) {
+        var pool = []; Object.keys(t.units).forEach(function (k) { if (!MZ.UNITS[k].orbit) for (var c = 0; c < Math.min(t.units[k], 8); c++) pool.push(k); });
+        if (!pool.length) break;
+        var x = MZ.pick(pool); t.units[x]--; if (!t.units[x]) delete t.units[x]; killed[x] = (killed[x] || 0) + 1; kc++;
+      }
+    }
+    var hubHit = false; if (hits && t.hub && MZ.chance(0.3)) { t.hub = false; hubHit = true; }
+    if (hits) t.unrest = MZ.clamp((t.unrest || 0) + 6 * hits, 0, 100);
+    MZ.addRel(natId, t.owner, -5);
+    var tp = MZ.playerOfNat(t.owner);
+    if (tp) E.news(tp, '🚀 Raketenangriff von ' + MZ.natName(natId) + ' auf ' + MZ.regName(to) + ': ' + intercepted + ' abgefangen, ' + kc + ' Einheiten verloren.', intercepted >= n ? 'good' : 'bad');
+    var msg = (hits ? '🚀 ' + hits + ' Treffer in ' + MZ.regName(to) + ': ' + kc + ' feindliche Einheit' + (kc === 1 ? '' : 'en') + ' zerstört.' : '🛡️ Alle Raketen wurden abgefangen.') +
+      (intercepted && hits ? ' ' + intercepted + ' Rakete' + (intercepted > 1 ? 'n' : '') + ' abgefangen.' : '') + (hubHit ? ' Der Luftverlade-Hub dort ist zerstört!' : '');
+    return ok(msg, { killed: killed, intercepted: intercepted, hits: hits, used: n, hubHit: hubHit });
+  };
+  A.missile = function (p, from, to, n) {
+    var a = MZ.reg(from), t = MZ.reg(to);
+    if (!a || a.owner !== p.nat) return fail('Nicht deine Raketen.');
+    if (!MZ.atWar(p.nat, t.owner)) return fail('Raketen nur auf Länder, mit denen du im Krieg bist.');
+    if (A.dist(from, A.MISSILE_RANGE)[to] === undefined) return fail('Zu weit weg – Marschflugkörper fliegen bis ' + A.MISSILE_RANGE + ' Regionen.');
+    return A.launch(p.nat, from, to, n);
+  };
+
   // ---------- Bombenangriff ----------
   A.bombRange = function (from) { return A.hasHub(from) ? A.BOMB_RANGE_HUB : A.BOMB_RANGE; };
   A.bombTargets = function (p, from) {
@@ -73,7 +119,7 @@
     if (!MZ.atWar(p.nat, t.owner)) return fail('Bomben nur auf Länder, mit denen du im Krieg bist.');
     if (A.dist(from, A.bombRange(from))[to] === undefined) return fail('Zu weit weg für die Bomber.');
     // Abwehr: Flugabwehr und Jäger holen Bomber herunter
-    var aa = (t.units.flak || 0) * 0.14 + (t.units.jet || 0) * 0.11 + (t.units.drohne || 0) * 0.08;
+    var aa = (t.units.flak || 0) * 0.14 + (t.units.flarak || 0) * 0.35 + (t.units.jet || 0) * 0.11 + (t.units.drohne || 0) * 0.08;
     var lossRate = MZ.clamp(aa / Math.max(1, n) * (0.7 + MZ.rng() * 0.6), 0, 0.75);
     var lost = Math.min(n, Math.round(n * lossRate));
     var hits = n - lost;

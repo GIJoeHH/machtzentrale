@@ -36,7 +36,7 @@
   MZ.title = function (p) { var f = MZ.female(p); return p.role === 'oberhaupt' ? 'Eure Exzellenz' : p.role === 'general' ? (f ? 'Frau Generalin' : 'Herr General') : (f ? 'Frau Kanzlerin' : 'Herr Kanzler'); };
   MZ.natRegions = function (natId) { var out = []; var rs = MZ.G.regions; for (var i = 0; i < rs.length; i++) if (rs[i].owner === natId) out.push(rs[i]); return out; };
   MZ.ucount = function (u) { var s = 0; for (var k in u) s += u[k]; return s; };
-  MZ.upower = function (u) { var s = 0; for (var k in u) { var d = MZ.UNITS[k]; if (d) s += u[k] * (d.atk + d.def) * d.hp / 10; } return s; };
+  MZ.upower = function (u) { var s = 0; for (var k in u) { var d = MZ.UNITS[k]; if (d && !d.stock) s += u[k] * (d.atk + d.def) * d.hp / 10; } return s; };
   MZ.addUnits = function (a, b, f) { f = f || 1; for (var k in b) { a[k] = (a[k] || 0) + b[k] * f; if (a[k] <= 0) delete a[k]; } return a; };
   function key(a, b) { return a < b ? a + '|' + b : b + '|' + a; }
   MZ.rel = function (a, b) { var v = MZ.G.rel[key(a, b)]; return v === undefined ? 0 : v; };
@@ -335,13 +335,15 @@
     if (r.unrest > 50) return fail('In ' + MZ.regName(rid) + ' herrschen Unruhen – hier meldet sich niemand freiwillig.');
     if (d.tech && !E.hasTech(p, d.tech)) return fail(d.name + ' muss erst erforscht werden.');
     if (d.sea && !MZ.MAP.regions[rid].coast) return fail(MZ.UNITS[type].name + ' braucht eine Küste.');
+    if (d.city && !E.isCity(rid)) return fail(d.name + ' schützen nur Städte: deine Hauptstadt oder ausgebaute Regionen.');
     var cost = E.unitCost(p, type) * n;
     var e = pay(p, cost); if (e) return fail(e);
     var o = {}; o[type] = n; MZ.addUnits(r.units, o);
     r.moved[type] = (r.moved[type] || 0) + n;   // neue Truppen bewegen sich erst nächsten Monat
     return ok(n + '× ' + d.name + ' in ' + MZ.regName(rid) + ' aufgestellt.');
   };
-  E.movable = function (r, type) { return (r.units[type] || 0) - (r.moved[type] || 0); };
+  E.movable = function (r, type) { if (MZ.UNITS[type] && MZ.UNITS[type].fixed) return 0; return (r.units[type] || 0) - (r.moved[type] || 0); };
+  E.isCity = function (rid) { var r = MZ.reg(rid); return !!r && (MZ.nat(r.owner).capital === rid || r.dev > 0); };
   // Truppen verlegen oder angreifen. Gibt {ok, battle} zurück, wenn ein Kampf nötig ist
   E.move = function (p, from, to, units) {
     var a = MZ.reg(from), b = MZ.reg(to);
@@ -361,6 +363,56 @@
     if (p.gphase && MZ.chance(0)) return fail('');
     MZ.addUnits(a.units, units, -1);
     return ok('Angriff!', { battle: { attNat: p.nat, defNat: b.owner, from: from, to: to, attUnits: MZ.clone(units), defUnits: MZ.clone(b.units) } });
+  };
+
+  // ---------- Seeschlacht vor einer Landung ----------
+  // Wer übers Meer angreift und dort auf feindliche Schiffe trifft, muss zuerst die Seeschlacht gewinnen.
+  E.navalNeeded = function (bt) {
+    if (bt.naval === 'done' || !MZ.isSeaLink(bt.from, bt.to)) return false;
+    var t = MZ.reg(bt.to); return MZ.SHIPS.some(function (k) { return (t.units[k] || 0) > 0; });
+  };
+  E.navalSide = function (u) { var o = {}; for (var k in u) { var d = MZ.UNITS[k]; if (u[k] > 0 && (d.sea || d.air) && !d.orbit) o[k] = u[k]; } return o; };
+  E.navalBattle = function (bt) {
+    var t = MZ.reg(bt.to);
+    var defs = {}; for (var k in t.units) { var d = MZ.UNITS[k]; if (t.units[k] > 0 && (d.sea || d.air) && !d.orbit) defs[k] = t.units[k]; }
+    return { naval: true, attNat: bt.attNat, defNat: bt.defNat, from: bt.from, to: bt.to, attUnits: E.navalSide(bt.attUnits), defUnits: defs,
+      humanAtt: bt.humanAtt, humanDef: bt.humanDef, genAtt: bt.genAtt, genDef: bt.genDef, juniorAtt: bt.juniorAtt, juniorDef: bt.juniorDef };
+  };
+  // Ohne eigene Schiffe und Flieger: Die Landungsboote werden beschossen
+  E.convoyFire = function (bt) {
+    var t = MZ.reg(bt.to), shots = (t.units.marine || 0) * 1.2 + (t.units.traeger || 0) * 1.5, lost = {}, n = 0;
+    var total = MZ.ucount(bt.attUnits), max = Math.floor(total * 0.7);
+    var k = Math.min(max, Math.round(shots * (0.7 + MZ.rng() * 0.6)));
+    for (var i = 0; i < k; i++) { var ks = Object.keys(bt.attUnits).filter(function (x) { return bt.attUnits[x] > 0; }); if (!ks.length) break; var x = MZ.pick(ks); bt.attUnits[x]--; if (!bt.attUnits[x]) delete bt.attUnits[x]; lost[x] = (lost[x] || 0) + 1; n++; }
+    bt.naval = 'done';
+    return { convoy: true, sunk: lost, n: n };
+  };
+  // Ergebnis übernehmen. Rückgabe: {won, sunk, n}; bei won=false ist der Angriff vorbei
+  E.applyNaval = function (bt, nb, res) {
+    var t = MZ.reg(bt.to), a = MZ.reg(bt.from), sunk = {}, n = 0;
+    for (var k in nb.defUnits) { t.units[k] -= nb.defUnits[k]; if (t.units[k] <= 0) delete t.units[k]; }
+    MZ.addUnits(t.units, res.defLeft);
+    var ground = {}; for (var g in bt.attUnits) if (!nb.attUnits[g]) ground[g] = bt.attUnits[g];
+    bt.naval = 'done';
+    var attP = MZ.playerOfNat(bt.attNat), defP = MZ.playerOfNat(bt.defNat), name = MZ.regName(bt.to);
+    if (res.winner === 'att') {
+      bt.attUnits = MZ.clone(ground); MZ.addUnits(bt.attUnits, res.attLeft); bt.defUnits = MZ.clone(t.units);
+      if (defP) news(defP, '⚓ Unsere Flotte vor ' + name + ' wurde versenkt!', 'bad');
+      return { won: true };
+    }
+    for (var s in ground) { sunk[s] = ground[s]; n += ground[s]; }
+    if (a.owner === bt.attNat) MZ.addUnits(a.units, res.attLeft);
+    if (attP) { attP.stats.battlesLost++; news(attP, '⚓ Seeschlacht vor ' + name + ' verloren' + (n ? ' – ' + n + ' Einheiten sind mit den Transportern gesunken.' : '.'), 'bad'); E.vadd(attP, 'volk', -3); }
+    if (defP) { defP.stats.battlesWon++; news(defP, '⚓ Unsere Flotte hat vor ' + name + ' eine Landung verhindert!', 'good'); E.vadd(defP, 'volk', 3); }
+    return { won: false, sunk: sunk, n: n };
+  };
+  // Automatisch (Computer, Verteidigung): erst See, dann Land. Gibt das See-Ergebnis zurück oder null
+  E.preBattle = function (bt) {
+    if (!E.navalNeeded(bt)) return null;
+    var nb = E.navalBattle(bt);
+    if (!MZ.ucount(nb.attUnits)) return E.convoyFire(bt);
+    var res = MZ.Battle.auto(MZ.Battle.create(nb));
+    var out = E.applyNaval(bt, nb, res); out.res = res; return out;
   };
 
   // ---------- Kampf-Ergebnis übernehmen ----------
@@ -698,6 +750,7 @@
       var a = card.att; E.dropAttack(a);
       if (!E.attackValid(a)) { E.returnAttack(a); return 'Der Angriff fällt aus – die Lage hat sich geändert.'; }
       var bt = E.battleFromAttack(a);
+      if (!battleRes) { var nv = E.preBattle(bt); if (nv && nv.won === false) return '⚓ Die feindliche Landung vor ' + MZ.regName(bt.to) + ' scheitert schon auf See!'; }
       var res = battleRes || MZ.Battle.auto(MZ.Battle.create(bt));
       E.applyBattle(bt, res);
       return res.winner === 'def' ? 'Angriff abgewehrt!' : MZ.regName(a.to) + ' ist verloren.';

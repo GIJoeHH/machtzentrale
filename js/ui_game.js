@@ -144,6 +144,12 @@
     var a = card.att;
     if (!E.attackValid(a)) { done(E.resolveCard(p, card)); return; }
     var bt = E.battleFromAttack(a);
+    if (E.navalNeeded(bt) && !card.navalShown) {
+      card.navalShown = true;
+      var nv = E.preBattle(bt); MZ.MapUI.dirty();
+      if (nv && nv.won === false) { E.dropAttack(a); MZ.Save.autosave(); Game.navalResult(nv, bt, function () { done('⚓ Die Landung bei ' + MZ.regName(a.to) + ' ist gescheitert.'); }); return; }
+      if (nv) { a.units = MZ.clone(bt.attUnits); MZ.Save.autosave(); Game.navalResult(nv, bt, function () { Game.battleCard(p, card, done); }); return; }
+    }
     UI.modal({ cls: 'room alarm', noClose: true, title: '🚨 Angriff!', body: roomHead('bunker', '') +
       '<div class="vs">' + UI.leaderFace(a.attNat, 2, 'md') + '<div><b>' + esc(MZ.natName(a.attNat)) + '</b> greift <b>' + esc(MZ.regName(a.to)) + '</b> an!</div></div>' +
       '<div class="armies"><div><h4>Angreifer</h4>' + unitList(bt.attUnits) + '</div><div><h4>Deine Verteidiger</h4>' + unitList(bt.defUnits, true) + '</div></div>',
@@ -240,9 +246,11 @@
         '<button class="btn primary" data-act="move"' + (movableCnt ? '' : ' disabled') + '>🚚 Verlegen / Angreifen</button>' +
         '<button class="btn" data-act="recruit">🪖 Truppen ausheben</button>' +
         (p.gphase ? '' : '<button class="btn" data-act="develop">🏗️ Ausbauen <small>' + MZ.fmt(E.developCost(r)) + ' · 1 AP</small></button>') +
+        ((r.units.rakete || 0) > 0 ? '<button class="btn" data-act="missile">🚀 Raketen abfeuern <small>' + r.units.rakete + ' im Lager</small></button>' : '') +
         (E.movable(r, 'bomber') > 0 ? '<button class="btn" data-act="bomb">💣 Bombardieren <small>' + E.movable(r, 'bomber') + ' Bomber</small></button>' : '') +
         (!r.hub && !p.gphase ? '<button class="btn" data-act="hub">✈️ Luftverlade-Hub bauen <small>' + MZ.fmt(MZ.Air.hubCost(p)) + ' · 1 AP</small></button>' : '') +
         (r.unrest > 0 ? '<button class="btn" data-act="pacify">🕊️ Beruhigen <small>' + MZ.fmt(E.actionCost(p, 3)) + ' · 1 AP</small></button>' : '') + '</div>';
+      if (mode && mode.kind === 'missile') h += '<p class="hint">🚀 Tippe ein <b class="r">rotes</b> Ziel an (bis ' + MZ.Air.MISSILE_RANGE + ' Regionen weit). Flugabwehrraketen fangen viele Raketen ab.</p>';
       if (mode && mode.kind === 'bomb') h += '<p class="hint">💣 Tippe ein <b class="r">rotes</b> Ziel an (bis ' + MZ.Air.bombRange(rid) + ' Regionen weit). Flugabwehr und Jäger schießen Bomber ab.</p>';
       if (mode && mode.kind === 'move') {
         var tg = MZ.MapUI.targets || [], hasAtt = tg.some(function (t) { return t.attack; }), hasMove = tg.some(function (t) { return !t.attack; });
@@ -308,6 +316,7 @@
     if (act === 'hub') { var hr = MZ.Air.buildHub(p, rid); if (!hr.ok) { show(hr); return; } MZ.MapUI.dirty(); Game.refresh();
       UI.modal({ cls: 'evresult', body: '<div class="ev-img" style="background-image:url(' + UI.img('events/ev_luftbruecke') + ')"></div><h2>✈️ Luftverlade-Hub fertig!</h2><p>' + esc(hr.msg) + '</p>', buttons: [{ label: 'Weiter', cls: 'primary' }] }); return; }
     if (act === 'bomb') { startBomb(rid); return; }
+    if (act === 'missile') { startMissile(rid); return; }
     if (act === 'diplo') { Game.room('diplo', nat); return; }
     if (act === 'spy') { Game.room('geheim', nat); return; }
   }
@@ -318,6 +327,10 @@
   // ---------- Karte antippen ----------
   function onMapClick(rid) {
     var p = P();
+    if (mode && mode.kind === 'missile' && rid !== null) {
+      var mt = (MZ.MapUI.targets || []).filter(function (x) { return x.id === rid; })[0];
+      if (mt) { Game.missileDialog(mode.from, rid); return; }
+    }
     if (mode && mode.kind === 'bomb' && rid !== null) {
       var bt = (MZ.MapUI.targets || []).filter(function (x) { return x.id === rid; })[0];
       if (bt) { Game.bombDialog(mode.from, rid); return; }
@@ -367,6 +380,37 @@
     MZ.MapUI.targets = targets;
     Game.refresh();
   }
+  function startMissile(rid) {
+    var p = P(), targets = MZ.Air.missileTargets(p, rid);
+    if (!targets.length) { UI.toast('Kein Ziel in Reichweite. Raketen gehen nur auf Länder, mit denen du im Krieg bist.', 'warn'); return; }
+    mode = { kind: 'missile', from: rid };
+    MZ.MapUI.targets = targets;
+    Game.refresh();
+  }
+  Game.missileDialog = function (from, to) {
+    var p = P(), a = MZ.reg(from), b = MZ.reg(to), max = a.units.rakete || 0, n = Math.min(2, max);
+    var visible = !MZ.MODES[p.mode].fog || MZ.MapUI.seen(p, b);
+    function body() {
+      return '<p>🚀 Raketenangriff auf <b>' + esc(MZ.regName(to)) + '</b> (' + esc(MZ.natName(b.owner)) + ')</p>' +
+        '<div class="armies"><div><h4>Am Boden</h4>' + (visible ? unitList(b.units) : '<div class="muted">🌫️ unbekannt</div>') + '</div><div><h4>Abwehr</h4>' +
+        (visible ? ((b.units.flarak || 0) ? '<b class="warn">🛡️ ' + b.units.flarak + '× Flugabwehrraketen</b>' : (b.units.flak || 0) ? '<b class="warn">Etwas Flak</b>' : '<b class="good">Keine Raketenabwehr</b>') : '<span class="muted">unbekannt</span>') + '</div></div>' +
+        '<div class="picker"><div class="pick-row">' + UI.unitImg('rakete') + '<span>Marschflugkörper</span><button class="btn small" data-d="-1">−</button><b>' + n + ' / ' + max + '</b><button class="btn small" data-d="1">+</button></div></div>' +
+        '<p class="muted small">Jede Rakete wird verbraucht. Jede Flugabwehrrakete am Ziel kann bis zu 2 Raketen abfangen.</p>';
+    }
+    var m = UI.modal({ title: '🚀 Marschflugkörper', body: body(), buttons: [{ label: 'Abbrechen' }, { label: 'Feuer!', cls: 'primary', onClick: function () {
+      var res = MZ.Air.missile(p, from, to, n);
+      if (!res.ok) { UI.toast(esc(res.msg), 'bad'); return true; }
+      mode = null; MZ.MapUI.targets = null; MZ.MapUI.dirty(); Game.refresh(); MZ.Save.autosave();
+      setTimeout(function () {
+        UI.modal({ cls: 'evresult', body: '<div class="br-fx" style="background-image:url(' + UI.img('fx/fx_explosion') + ')"></div><h1>🚀 ' + (res.hits ? 'Einschlag!' : 'Abgefangen') + '</h1><p>' + esc(res.msg) + '</p>' +
+          '<div class="armies"><div><h4>Zerstört</h4>' + unitList(res.killed) + '</div><div><h4>Abgefangen</h4>' + (res.intercepted ? unitList({ rakete: res.intercepted }) : '<div class="muted">– keine –</div>') + '</div></div>',
+          buttons: [{ label: 'Weiter', cls: 'primary' }] });
+      }, 30);
+      return false;
+    } }] });
+    function bind() { $$('[data-d]', m.box).forEach(function (btn) { btn.onclick = function () { n = MZ.clamp(n + (+btn.dataset.d), 1, max); $('.modal-body', m.box).innerHTML = body(); bind(); }; }); }
+    bind();
+  };
   Game.bombDialog = function (from, to) {
     var p = P(), a = MZ.reg(from), b = MZ.reg(to), max = E.movable(a, 'bomber'), n = max;
     var visible = !MZ.MODES[p.mode].fog || MZ.MapUI.seen(p, b);
@@ -421,10 +465,40 @@
     }
     bind();
   };
+  Game.NAVAL_IMG = 'ev_mobilmachung';
+  // Ergebnis einer Seeschlacht (oder des Beschusses der Landungsboote)
+  Game.navalResult = function (out, bt, done) {
+    var p = P(), attMe = bt.attNat === p.nat, won = out.convoy ? null : out.won;
+    var title = out.convoy ? '⚓ Beschuss auf See' : won ? '⚓ Seeschlacht gewonnen!' : '⚓ Seeschlacht verloren!';
+    var txt = out.convoy ? 'Ohne Kriegsschiffe und Flieger wurden die Landungsboote von der feindlichen Flotte beschossen. ' + (out.n ? out.n + ' Einheiten sind gesunken.' : 'Alle kamen durch.') :
+      won ? 'Die feindliche Flotte vor ' + esc(MZ.regName(bt.to)) + ' ist versenkt. ' + (attMe ? 'Jetzt kann die Landung beginnen!' : 'Der Gegner landet trotzdem.') :
+      'Die Flotte des Angreifers ist geschlagen. ' + (out.n ? out.n + ' Einheiten sind mit den Transportern gesunken.' : '') + (attMe ? '' : ' Die Landung ist gescheitert!');
+    UI.modal({ cls: 'evresult', noClose: true, body: '<div class="ev-img" style="background-image:url(' + UI.img('events/' + Game.NAVAL_IMG) + ')"></div><h2>' + title + '</h2><p>' + txt + '</p>' +
+      (out.res ? '<div class="armies"><div><h4>Übrig: Angreifer</h4>' + unitList(out.res.attLeft) + '</div><div><h4>Übrig: Verteidiger</h4>' + unitList(out.res.defLeft) + '</div></div>' : '') +
+      (out.sunk && MZ.ucount(out.sunk) ? '<h4>Gesunken</h4>' + unitList(out.sunk) : ''),
+      buttons: [{ label: 'Weiter', cls: 'primary', onClick: function () { done(); } }] });
+  };
   Game.fight = function (bt) {
     var p = P(), defP = MZ.playerOfNat(bt.defNat);
     bt.humanAtt = true; bt.genAtt = p.role === 'general'; bt.juniorAtt = p.mode === 'junior';
     if (defP) { bt.humanDef = true; bt.genDef = defP.role === 'general'; bt.juniorDef = defP.mode === 'junior'; }
+    if (E.navalNeeded(bt)) {
+      var nb = E.navalBattle(bt);
+      if (!MZ.ucount(nb.attUnits)) {
+        var cv = E.convoyFire(bt); MZ.MapUI.dirty();
+        Game.navalResult(cv, bt, function () { if (MZ.ucount(bt.attUnits)) Game.fight(bt); else { MZ.Save.autosave(); Game.refresh(); } });
+        return;
+      }
+      var navalDone = function (res) {
+        var out = E.applyNaval(bt, nb, res); out.res = res; UI.show('game'); MZ.MapUI.resize(); MZ.MapUI.dirty(); Game.refresh();
+        Game.navalResult(out, bt, function () { if (out.won) Game.fight(bt); else { MZ.Save.autosave(); Game.refresh(); } });
+      };
+      UI.modal({ title: '⚓ Seeschlacht vor ' + esc(MZ.regName(bt.to)), noClose: true, body: '<p>Vor der Küste wartet die feindliche Flotte! Erst wenn sie versenkt ist, können deine Truppen landen. Verlierst du, sinken die Transporter.</p>' +
+        '<div class="armies"><div><h4>Deine Flotte & Flieger</h4>' + unitList(nb.attUnits) + '</div><div><h4>Feindliche Flotte</h4>' + unitList(nb.defUnits) + '</div></div>',
+        buttons: [{ label: '⚡ Automatisch', onClick: function () { navalDone(MZ.Battle.auto(MZ.Battle.create(nb))); } },
+                  { label: '🎖️ Selbst kommandieren', cls: 'primary', onClick: function () { MZ.BattleUI.start(MZ.Battle.create(nb), navalDone); } }] });
+      return;
+    }
     UI.modal({ title: '⚔️ Zur Schlacht', noClose: true, body: '<p>Wie willst du kämpfen?</p>' + (defP ? '<p class="muted">' + esc(defP.name) + ' verteidigt selbst – gebt das Gerät abwechselnd weiter.</p>' : ''),
       buttons: [{ label: '⚡ Automatisch', onClick: function () { var res = MZ.Battle.auto(MZ.Battle.create(bt)); E.applyBattle(bt, res); MZ.MapUI.dirty(); Game.battleResult(res, bt, false, afterFight); } },
                 { label: '🎖️ Selbst kommandieren', cls: 'primary', onClick: function () { MZ.BattleUI.start(MZ.Battle.create(bt), function (res) { E.applyBattle(bt, res); UI.show('game'); MZ.MapUI.resize(); MZ.MapUI.dirty(); Game.battleResult(res, bt, false, afterFight); }); } }] });
@@ -440,11 +514,11 @@
       var gn = MZ.nat(p.nat);
       return '<p>In <b>' + esc(MZ.regName(rid)) + '</b> · Kasse ' + MZ.fmt(gn.money) + ' · Unterhalt 2 % des Preises pro Monat</p><div class="recruit">' +
         MZ.UNIT_ORDER.map(function (k) {
-          var d = MZ.UNITS[k], locked = d.tech && !E.hasTech(p, d.tech), nosea = d.sea && !MZ.MAP.regions[rid].coast;
+          var d = MZ.UNITS[k], locked = d.tech && !E.hasTech(p, d.tech), nosea = d.sea && !MZ.MAP.regions[rid].coast, nocity = d.city && !E.isCity(rid);
           if (d.tech && locked && p.mode === 'junior' && k === 'laser') return '';
-          return '<div class="rcard' + (locked || nosea ? ' locked' : '') + '">' + UI.unitCard(k) + '<div class="rinfo"><b>' + d.name + '</b><small>' + esc(d.desc) + '</small>' +
+          return '<div class="rcard' + (locked || nosea || nocity ? ' locked' : '') + '">' + UI.unitCard(k) + '<div class="rinfo"><b>' + d.name + '</b><small>' + esc(d.desc) + '</small>' +
             '<div class="rstats">⚔️' + d.atk + ' 🛡️' + d.def + ' ❤️' + d.hp + ' 👟' + d.mv + (d.rng > 1 && d.rng < 99 ? ' 🎯' + d.rng : '') + '</div>' +
-            (locked ? '<div class="muted">🔒 erst erforschen</div>' : nosea ? '<div class="muted">nur an der Küste</div>' : '<div class="rbuy"><span>' + MZ.fmt(E.unitCost(p, k)) + '</span><button class="btn small" data-k="' + k + '" data-d="-1">−</button><b>' + (cnt[k] || 0) + '</b><button class="btn small" data-k="' + k + '" data-d="1">+</button></div>') + '</div></div>';
+            (locked ? '<div class="muted">🔒 erst erforschen</div>' : nosea ? '<div class="muted">nur an der Küste</div>' : nocity ? '<div class="muted">nur in Städten (Hauptstadt oder ausgebaut)</div>' : '<div class="rbuy"><span>' + MZ.fmt(E.unitCost(p, k)) + '</span><button class="btn small" data-k="' + k + '" data-d="-1">−</button><b>' + (cnt[k] || 0) + '</b><button class="btn small" data-k="' + k + '" data-d="1">+</button></div>') + '</div></div>';
         }).join('') + '</div><p class="rtotal">Summe: <b>' + MZ.fmt(total()) + '</b></p>';
     }
     var m = UI.modal({ title: '🪖 Truppen ausheben', wide: true, body: body(), buttons: [{ label: 'Abbrechen' }, { label: 'Aufstellen', cls: 'primary', onClick: function () {

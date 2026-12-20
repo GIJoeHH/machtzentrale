@@ -205,7 +205,7 @@
           ctx.beginPath(); ctx.arc(ax, ay, s2 * 0.62, 0, Math.PI * 2); ctx.fillStyle = '#0b1220'; ctx.fill();
           ctx.lineWidth = 1.6 / zz; ctx.strokeStyle = col; ctx.stroke();
           ctx.font = (s2 * 0.72) + 'px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fff';
-          ctx.fillText(airR ? (tg && tg.bomb ? '💣' : '✈️') : ocean ? '🚢' : '⚓', ax, ay + s2 * 0.03); ctx.textAlign = 'left';
+          ctx.fillText(airR ? (tg && tg.missile ? '🚀' : tg && tg.bomb ? '💣' : '✈️') : ocean ? '🚢' : '⚓', ax, ay + s2 * 0.03); ctx.textAlign = 'left';
         });
         ctx.restore();
       };

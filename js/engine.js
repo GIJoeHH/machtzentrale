@@ -5,6 +5,16 @@
     var FIX = { 'Hamburg': 'flach', 'Dublin': 'flach', 'Minneapolis': 'flach', 'Asunción': 'flach', 'Córdoba': 'flach', 'Kano': 'flach',
       'Stockholm': 'wald', 'Sydney': 'flach', 'Cairns': 'wald', 'Mexiko-Stadt': 'berg' };
     if (MZ.MAP) MZ.MAP.regions.forEach(function (r) { if (FIX[r.name]) r.terrain = FIX[r.name]; });
+    // Ozeanrouten: lange Seewege über die großen Ozeane – nur mit Schiff in der Truppe
+    var OCEAN = [['New York', 'London'], ['Halifax', 'Dublin'], ['Miami', 'Lissabon'], ['Salvador', 'Dakar'], ['Buenos Aires', 'Kapstadt'],
+      ['Los Angeles', 'Tokio'], ['Seattle', 'Sapporo'], ['Sydney', 'Santiago'], ['Mumbai', 'Daressalam'], ['Perth', 'Antananarivo'], ['Chennai', 'Jakarta']];
+    if (MZ.MAP) {
+      var byName = {}; MZ.MAP.regions.forEach(function (r) { r.ocean = r.ocean || []; byName[r.name] = r; });
+      OCEAN.forEach(function (o) { var a = byName[o[0]], b = byName[o[1]]; if (!a || !b) return; if (a.ocean.indexOf(b.id) < 0) a.ocean.push(b.id); if (b.ocean.indexOf(a.id) < 0) b.ocean.push(a.id); });
+    }
+    // Spielbalance: Frostanien (Russland) stärker, Großmauer (China) schwächer als in den Rohdaten
+    var BAL = { rus: { bip: 45, mil: 85 }, chn: { bip: 110, mil: 70 } };
+    if (MZ.MAP) MZ.MAP.nations.forEach(function (n) { if (BAL[n.id]) { n.bip = BAL[n.id].bip; n.mil = BAL[n.id].mil; } });
   })();
   var E = MZ.E = {};
 
@@ -40,8 +50,12 @@
     MZ.natRegions(natId).forEach(function (r) { var m = MZ.MAP.regions[r.id]; m.adj.concat(m.sea).forEach(function (o) { var ow = MZ.G.regions[o].owner; if (ow !== natId) set[ow] = 1; }); });
     return Object.keys(set);
   };
-  MZ.linked = function (a, b) { var m = MZ.MAP.regions[a]; return m.adj.indexOf(b) >= 0 || m.sea.indexOf(b) >= 0; };
-  MZ.isSeaLink = function (a, b) { return MZ.MAP.regions[a].adj.indexOf(b) < 0 && MZ.MAP.regions[a].sea.indexOf(b) >= 0; };
+  MZ.linked = function (a, b) { var m = MZ.MAP.regions[a]; return m.adj.indexOf(b) >= 0 || m.sea.indexOf(b) >= 0 || (m.ocean || []).indexOf(b) >= 0; };
+  MZ.isOceanLink = function (a, b) { var m = MZ.MAP.regions[a]; return m.adj.indexOf(b) < 0 && m.sea.indexOf(b) < 0 && (m.ocean || []).indexOf(b) >= 0; };
+  MZ.isSeaLink = function (a, b) { var m = MZ.MAP.regions[a]; return m.adj.indexOf(b) < 0 && (m.sea.indexOf(b) >= 0 || (m.ocean || []).indexOf(b) >= 0); };
+  // Schiffe, die eine Truppe über den Ozean bringen
+  MZ.SHIPS = ['marine', 'traeger'];
+  MZ.hasShip = function (units) { return MZ.SHIPS.some(function (k) { return units && units[k] > 0; }); };
   MZ.natPower = function (natId) { return MZ.sum(MZ.natRegions(natId), function (r) { return MZ.upower(r.units); }); };
 
   function news(p, text, kind) { if (p) { p.news.push({ t: MZ.G.turn, text: text, kind: kind || 'info' }); if (p.news.length > 60) p.news.shift(); } }
@@ -294,6 +308,7 @@
     var cnt = 0;
     for (var k in units) { if (units[k] > E.movable(a, k)) return fail('So viele ' + MZ.UNITS[k].name + ' können sich nicht mehr bewegen.'); if (MZ.UNITS[k].orbit && b.owner !== p.nat) return fail('Der Weltraumlaser bleibt im Orbit – er hilft nur bei Verteidigung.'); cnt += units[k]; }
     if (!cnt) return fail('Keine Truppen ausgewählt.');
+    if (MZ.isOceanLink(from, to) && !MZ.hasShip(units)) return fail('Über den Ozean geht es nur mit Schiff: Nimm mindestens eine Fregatte mit.');
     if (b.owner === p.nat) {
       MZ.addUnits(a.units, units, -1); MZ.addUnits(b.units, units); MZ.addUnits(b.moved, units);
       return ok('Truppen nach ' + MZ.regName(to) + ' verlegt.');

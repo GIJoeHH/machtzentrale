@@ -360,3 +360,16 @@ table.world tr.me { background: rgba(217,164,65,.15); }
   #dock button.end { min-width: 0; }
   .armies { grid-template-columns: 1fr; }
 }
+
+/* Schlachtergebnis: Gesichter der Kriegsparteien */
+.br-faces { display: flex; align-items: center; justify-content: center; gap: 18px; margin: 6px 0 10px; }
+.br-side { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; max-width: 42%; text-align: center; }
+.br-side b { font-size: .9em; } .br-side small { color: var(--muted); }
+.br-side.win small { color: var(--gold); font-weight: 700; }
+.br-side.lose .face { filter: grayscale(.55) brightness(.85); }
+.br-vs { font-weight: 800; color: var(--gold); font-size: 1.3em; }
+.capit .capit-face { display: flex; justify-content: center; margin-top: 4px; }
+.capit .capit-face .face { filter: grayscale(.3); }
+.capit h1 { color: var(--gold); }
+.capit .capit-win { display: flex; justify-content: center; }
+@media (max-width: 600px) { .br-faces { gap: 8px; } .br-faces .face.lg { width: 76px; height: 76px; } }

@@ -137,12 +137,31 @@
     UI.modal({ cls: 'room', noClose: true, title: '✉️ Diplomatische Note', body: roomHead('buero_kanzler', '') + '<div class="vs">' + (from ? UI.playerFace(from, 'md') : UI.leaderFace(pr.from, 1, 'md')) + '<div>' + who + ' schlägt vor: <b>' + act.icon + ' ' + act.name + '</b></div></div>',
       buttons: [{ label: 'Ablehnen', onClick: function () { done(E.resolveCard(p, card, 0)); } }, { label: 'Annehmen', cls: 'primary', onClick: function () { done(E.resolveCard(p, card, 1)); } }] });
   };
+  // Gesicht einer Kriegspartei: Spieler (Jubel bei Sieg) oder KI-Staatschef (freundlich = Sieg, besiegt = Niederlage)
+  function sideFace(nat, won, cls) {
+    var hp = MZ.playerOfNat(nat);
+    return hp ? UI.playerFace(hp, cls, won) : UI.leaderFace(nat, won ? 1 : 3, cls);
+  }
+  Game.sideFace = sideFace;
   Game.battleResult = function (res, bt, defending, done) {
     var p = P(), won = (res.winner === 'att') === (bt.attNat === p.nat);
+    var attWon = res.winner === 'att';
+    var faces = '<div class="br-faces"><div class="br-side ' + (attWon ? 'win' : 'lose') + '">' + sideFace(bt.attNat, attWon, 'lg') + '<b>' + esc(MZ.natName(bt.attNat)) + '</b><small>' + (attWon ? '🏆 Sieger' : '💥 Geschlagen') + '</small></div>' +
+      '<div class="br-vs">VS</div><div class="br-side ' + (attWon ? 'lose' : 'win') + '">' + sideFace(bt.defNat, !attWon, 'lg') + '<b>' + esc(MZ.natName(bt.defNat)) + '</b><small>' + (attWon ? '💥 Geschlagen' : '🛡️ Gehalten') + '</small></div></div>';
+    var capit = attWon && !MZ.nat(bt.defNat).alive && !MZ.playerOfNat(bt.defNat) ? bt.defNat : null;
+    var finish = function () { MZ.MapUI.dirty(); MZ.MapUI.draw(); Game.refresh(); if (done) done(); };
     UI.modal({ cls: 'evresult battle-res ' + (won ? 'won' : 'lost'), body: '<div class="br-fx" style="background-image:url(' + UI.img('fx/fx_explosion') + ')"></div><h1>' + (won ? 'SIEG!' : 'NIEDERLAGE') + '</h1><p>' + esc(MZ.regName(bt.to)) + ': ' +
-      (res.winner === 'att' ? 'erobert von ' + esc(MZ.natName(bt.attNat)) : 'gehalten von ' + esc(MZ.natName(bt.defNat))) + ' (' + res.rounds + ' Runden)</p>' +
+      (res.winner === 'att' ? 'erobert von ' + esc(MZ.natName(bt.attNat)) : 'gehalten von ' + esc(MZ.natName(bt.defNat))) + ' (' + res.rounds + ' Runden)</p>' + faces +
       '<div class="armies"><div><h4>Übrig: Angreifer</h4>' + unitList(res.attLeft) + '</div><div><h4>Übrig: Verteidiger</h4>' + unitList(res.winner === 'att' ? {} : res.defLeft) + '</div></div>',
-      buttons: [{ label: 'Weiter', cls: 'primary' }], onClose: function () { MZ.MapUI.dirty(); MZ.MapUI.draw(); Game.refresh(); if (done) done(); } });
+      buttons: [{ label: 'Weiter', cls: 'primary' }], onClose: function () { if (capit) Game.capitulation(capit, bt.attNat, finish); else finish(); } });
+  };
+  // Ein KI-Staat gibt auf: großes Fenster mit dem besiegten Staatschef
+  Game.capitulation = function (nat, by, done) {
+    var m = MZ.MAP_NAT[nat];
+    UI.modal({ cls: 'evresult capit', noClose: true, body: '<div class="capit-face">' + UI.leaderFace(nat, 3, 'xl') + '</div><h1>🏳️ KAPITULATION!</h1>' +
+      '<p><b>' + esc(m.leader) + '</b> gibt auf. ' + esc(MZ.natName(nat)) + ' ergibt sich bedingungslos.</p>' +
+      '<p>Das ganze Land gehört jetzt ' + esc(MZ.natName(by)) + '.</p><div class="capit-win">' + sideFace(by, true, 'md') + '</div>',
+      buttons: [{ label: 'Weiter', cls: 'primary' }], onClose: function () { if (done) done(); } });
   };
   function unitList(u, mine) {
     var ks = MZ.UNIT_ORDER.filter(function (k) { return u[k] > 0; });
@@ -287,7 +306,8 @@
   }
   function startMove(rid) {
     var p = P(), m = MZ.MAP.regions[rid];
-    var targets = m.adj.concat(m.sea).filter(function (o, i, arr) { return arr.indexOf(o) === i; }).map(function (o) {
+    var ships = MZ.SHIPS.some(function (k) { return E.movable(MZ.reg(rid), k) > 0; }) ? (m.ocean || []) : [];
+    var targets = m.adj.concat(m.sea, ships).filter(function (o, i, arr) { return arr.indexOf(o) === i; }).map(function (o) {
       var r = MZ.reg(o);
       if (r.owner === p.nat) return { id: o };
       if (MZ.atWar(p.nat, r.owner)) return { id: o, attack: true };
@@ -309,7 +329,7 @@
     function body() {
       var est = attack && visible ? MZ.Battle.estimate(sel, b.units, MZ.MAP.regions[to].terrain) : null;
       var chance = est === null ? (attack ? '<span class="muted">Gegnerstärke unbekannt</span>' : '') : est > 1.6 ? '<b class="good">Sehr gute Chancen</b>' : est > 1.1 ? '<b class="good">Gute Chancen</b>' : est > 0.8 ? '<b class="warn">Ausgeglichen</b>' : '<b class="bad">Schlechte Chancen</b>';
-      return '<p>' + (attack ? '⚔️ Angriff auf <b>' + esc(MZ.regName(to)) + '</b> (' + esc(MZ.natName(b.owner)) + ')' : '🚚 Verlegen nach <b>' + esc(MZ.regName(to)) + '</b>') + (sea ? ' – über das Meer' : '') + '</p>' +
+      return '<p>' + (attack ? '⚔️ Angriff auf <b>' + esc(MZ.regName(to)) + '</b> (' + esc(MZ.natName(b.owner)) + ')' : '🚚 Verlegen nach <b>' + esc(MZ.regName(to)) + '</b>') + (MZ.isOceanLink(from, to) ? ' – 🚢 über den Ozean (nur mit Fregatte in der Truppe)' : sea ? ' – über das Meer' : '') + '</p>' +
         (attack ? '<div class="armies"><div><h4>Verteidiger</h4>' + (visible ? unitList(b.units) : '<div class="muted">🌫️ unbekannt</div>') + '</div><div><h4>Einschätzung</h4>' + chance + '</div></div>' : '') +
         '<div class="picker">' + types.map(function (k) { return '<div class="pick-row">' + UI.unitImg(k) + '<span>' + MZ.UNITS[k].name + '</span><button class="btn small" data-d="-1" data-k="' + k + '">−</button><b>' + (sel[k] || 0) + ' / ' + E.movable(a, k) + '</b><button class="btn small" data-d="1" data-k="' + k + '">+</button><button class="btn small" data-d="99" data-k="' + k + '">alle</button></div>'; }).join('') + '</div>';
     }

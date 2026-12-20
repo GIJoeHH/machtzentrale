@@ -177,31 +177,39 @@
     });
     if (M.sel !== null) outlineRegion(M.sel, '#fff', 'rgba(255,255,255,0.45)');
     if (M.hoverNat) MZ.G.regions.forEach(function (r) { if (r.owner === M.hoverNat) outlineRegion(r.id, '#fff', 'rgba(255,255,255,0.12)'); });
-    // Seewege der gewählten Region: gestrichelte Bögen übers Wasser mit Anker in der Mitte
+    // Seewege und Ozeanrouten der gewählten Region: gestrichelte Bögen mit Anker bzw. Schiff
     if (M.sel !== null && M.sel !== undefined && MZ.MAP.regions[M.sel]) {
-      var A0 = centers[M.sel];
-      MZ.MAP.regions[M.sel].sea.forEach(function (o) {
+      var A0 = centers[M.sel], W = base.width, mr = MZ.MAP.regions[M.sel];
+      var drawRoute = function (o, ocean) {
         var B0 = centers[o]; if (!A0 || !B0) return;
-        var bx = B0[0], W = base.width;
-        if (bx - A0[0] > W / 2) bx -= W; else if (A0[0] - bx > W / 2) bx += W;   // über den Kartenrand hinweg den kurzen Weg nehmen
-        var dx = bx - A0[0], dy = B0[1] - A0[1], len = Math.sqrt(dx * dx + dy * dy) || 1;
-        var mx = (A0[0] + bx) / 2 - dy / len * len * 0.18, my = (A0[1] + B0[1]) / 2 + dx / len * len * 0.18;
         var tg = (M.targets || []).filter(function (t) { return t.id === o; })[0];
-        var col = tg ? (tg.attack ? '#ff6b78' : '#7be38a') : '#7fe3ff';
+        var col = tg ? (tg.attack ? '#ff6b78' : '#7be38a') : ocean ? '#b7a6ff' : '#7fe3ff';
+        var wrap = Math.abs(B0[0] - A0[0]) > W / 2;
+        // Bei Routen über den Kartenrand: von beiden Enden aus zum Rand zeichnen (zwei Kopien, auf die Weltfläche begrenzt)
+        var parts = wrap ? [[A0, [B0[0] + (B0[0] > A0[0] ? -W : W), B0[1]]], [B0, [A0[0] + (A0[0] > B0[0] ? -W : W), A0[1]]]] : [[A0, B0]];
         ctx.save();
-        ctx.setLineDash([7 / zz, 5 / zz]); ctx.lineCap = 'round';
-        ctx.beginPath(); ctx.moveTo(A0[0], A0[1]); ctx.quadraticCurveTo(mx, my, bx, B0[1]);
-        ctx.strokeStyle = 'rgba(6,12,24,0.75)'; ctx.lineWidth = 4.5 / zz; ctx.stroke();
-        ctx.strokeStyle = col; ctx.lineWidth = 2.2 / zz; ctx.stroke();
-        ctx.setLineDash([]);
-        // Anker an der Bogenmitte
-        var ax = 0.25 * A0[0] + 0.5 * mx + 0.25 * bx, ay = 0.25 * A0[1] + 0.5 * my + 0.25 * B0[1], s2 = MZ.clamp(13 / zz, 5, 18);
-        ctx.beginPath(); ctx.arc(ax, ay, s2 * 0.62, 0, Math.PI * 2); ctx.fillStyle = '#0b1220'; ctx.fill();
-        ctx.lineWidth = 1.6 / zz; ctx.strokeStyle = col; ctx.stroke();
-        ctx.font = (s2 * 0.72) + 'px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fff';
-        ctx.fillText('⚓', ax, ay + s2 * 0.03); ctx.textAlign = 'left';
+        ctx.beginPath(); ctx.rect(0, 0, W, base.height); ctx.clip();
+        parts.forEach(function (pt) {
+          var a = pt[0], b = pt[1], dx = b[0] - a[0], dy = b[1] - a[1];
+          var bend = ocean ? 0.12 : 0.18;
+          var mx = (a[0] + b[0]) / 2 - dy * bend, my = (a[1] + b[1]) / 2 + dx * bend;
+          ctx.setLineDash(ocean ? [12 / zz, 6 / zz, 2 / zz, 6 / zz] : [7 / zz, 5 / zz]); ctx.lineCap = 'round';
+          ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.quadraticCurveTo(mx, my, b[0], b[1]);
+          ctx.strokeStyle = 'rgba(6,12,24,0.75)'; ctx.lineWidth = (ocean ? 5.5 : 4.5) / zz; ctx.stroke();
+          ctx.strokeStyle = col; ctx.lineWidth = (ocean ? 2.8 : 2.2) / zz; ctx.stroke();
+          ctx.setLineDash([]);
+          // Symbol: bei geteilten Routen nahe am eigenen Ende, sonst in der Bogenmitte
+          var t = wrap ? 0.28 : 0.5, u = 1 - t;
+          var ax = u * u * a[0] + 2 * u * t * mx + t * t * b[0], ay = u * u * a[1] + 2 * u * t * my + t * t * b[1], s2 = MZ.clamp((ocean ? 15 : 13) / zz, 5, 20);
+          ctx.beginPath(); ctx.arc(ax, ay, s2 * 0.62, 0, Math.PI * 2); ctx.fillStyle = '#0b1220'; ctx.fill();
+          ctx.lineWidth = 1.6 / zz; ctx.strokeStyle = col; ctx.stroke();
+          ctx.font = (s2 * 0.72) + 'px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fff';
+          ctx.fillText(ocean ? '🚢' : '⚓', ax, ay + s2 * 0.03); ctx.textAlign = 'left';
+        });
         ctx.restore();
-      });
+      };
+      mr.sea.forEach(function (o) { drawRoute(o, false); });
+      (mr.ocean || []).forEach(function (o) { drawRoute(o, true); });
     }
     // Truppensteine
     var z = view.z, rad = MZ.clamp(9 / z, 4.5, 11), fogOn = p && MZ.MODES[p.mode].fog;

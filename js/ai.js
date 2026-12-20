@@ -36,7 +36,8 @@
 
   function enemyBorder(r, natId) {
     var m = MZ.MAP.regions[r.id], out = [];
-    m.adj.concat(m.sea).forEach(function (o) { var t = MZ.G.regions[o]; if (t.owner !== natId && MZ.atWar(natId, t.owner)) out.push(t); });
+    var ships = MZ.hasShip(r.units) ? (m.ocean || []) : [];
+    m.adj.concat(m.sea, ships).forEach(function (o) { var t = MZ.G.regions[o]; if (t.owner !== natId && MZ.atWar(natId, t.owner)) out.push(t); });
     return out;
   }
   function foreignBorder(r, natId) {
@@ -89,6 +90,7 @@
       var take = {};
       for (var k in r.units) { if (MZ.UNITS[k].orbit) continue; if (MZ.UNITS[k].sea && !MZ.MAP.regions[t.id].coast) continue; var n = Math.floor(E.movable(r, k) * 0.8); if (k === 'inf') n = Math.min(n, r.units.inf - 1); if (n > 0) take[k] = n; }
       if (!MZ.ucount(take)) return;
+      if (MZ.isOceanLink(r.id, t.id)) { if (!MZ.hasShip(take)) return; }
       var human = MZ.playerOfNat(t.owner);
       var need = human ? ({ junior: 1.9, stratege: 1.35, erwachsen: 1.2 }[human.mode] / agg) : 1.3;
       var est = MZ.Battle.estimate(take, t.units, MZ.MAP.regions[t.id].terrain);

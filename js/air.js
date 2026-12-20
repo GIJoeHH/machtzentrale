@@ -4,7 +4,7 @@
   function ok(m, x) { var o = { ok: true, msg: m }; if (x) for (var k in x) o[k] = x[k]; return o; }
   function fail(m) { return { ok: false, msg: m }; }
 
-  A.RANGE = 3;          // Luftlandung vom Hub aus
+  A.RANGE = 4;          // Luftlandung vom Hub aus
   A.BOMB_RANGE = 3;     // Bomber ohne Hub
   A.BOMB_RANGE_HUB = 5; // Bomber vom Hub aus
   A.HUB_COST = 10;
@@ -58,7 +58,7 @@
   };
 
   // ---------- Marschflugkörper ----------
-  A.MISSILE_RANGE = 6;
+  A.MISSILE_RANGE = 8;
   A.missileTargets = function (p, from) {
     var r = MZ.reg(from); if (!r || (r.units.rakete || 0) <= 0) return [];
     var d = A.dist(from, A.MISSILE_RANGE), out = [];

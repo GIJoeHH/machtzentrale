@@ -10,7 +10,8 @@
       ['Los Angeles', 'Tokio'], ['Seattle', 'Sapporo'], ['Sydney', 'Santiago'], ['Mumbai', 'Daressalam'], ['Perth', 'Antananarivo'], ['Chennai', 'Jakarta']];
     if (MZ.MAP) {
       var byName = {}; MZ.MAP.regions.forEach(function (r) { r.ocean = r.ocean || []; byName[r.name] = r; });
-      OCEAN.forEach(function (o) { var a = byName[o[0]], b = byName[o[1]]; if (!a || !b) return; if (a.ocean.indexOf(b.id) < 0) a.ocean.push(b.id); if (b.ocean.indexOf(a.id) < 0) b.ocean.push(a.id); });
+      var ALT = { Sydney: 'Canberra' };
+      OCEAN.forEach(function (o) { var a = byName[o[0]] || byName[ALT[o[0]]], b = byName[o[1]] || byName[ALT[o[1]]]; if (!a || !b) return; if (a.ocean.indexOf(b.id) < 0) a.ocean.push(b.id); if (b.ocean.indexOf(a.id) < 0) b.ocean.push(a.id); });
     }
     // Porträts der Staatschefs (Nachlieferung)
     var LIMG = { can: 'ld_ahorn', mex: 'ld_tacolon', bra: 'ld_samba', ita: 'ld_pizza', ibe: 'ld_siesta', nor: 'ld_fjord', jpn: 'ld_pixel', ind: 'ld_bolly', aus: 'ld_kaenguru', kor: 'ld_kimchi' };
@@ -78,7 +79,7 @@
   E.newGame = function (setup) {
     MZ.prepareMap();
     var G = MZ.G = {
-      v: 1, rs: setup.seed || ((Date.now() & 0x7fffffff) | 1), turn: 0, cur: 0, realNames: !!setup.realNames,
+      v: 1, mapVer: MZ.MAP.ver || 1, rs: setup.seed || ((Date.now() & 0x7fffffff) | 1), turn: 0, cur: 0, realNames: !!setup.realNames,
       nations: {}, regions: [], players: [], rel: {}, wars: [], allies: [], trade: [], log: [], pendingAttacks: [],
       proposals: [], winner: null, over: false, created: Date.now(),
       length: MZ.LENGTHS[setup.length] ? setup.length : 'normal', winShare: setup.winShare || MZ.WIN_SHARE

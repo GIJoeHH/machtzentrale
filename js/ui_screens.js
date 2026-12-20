@@ -11,6 +11,7 @@
     var c = $('#title-btns');
     c.innerHTML = '';
     function btn(label, cls, fn) { var b = document.createElement('button'); b.className = 'btn big ' + (cls || ''); b.innerHTML = label; b.onclick = fn; c.appendChild(b); }
+    if (MZ.Save.oldMap(info)) info = null;
     if (info && !info.over) btn('▶ Weiterspielen<small>' + esc(info.date) + ' · ' + esc(info.players) + '</small>', 'primary', function () { S.loadSlot('auto'); });
     btn('★ Neues Spiel', info && !info.over ? '' : 'primary', S.setup);
     btn('📂 Spielstand laden', '', S.loadMenu);
@@ -19,15 +20,15 @@
 
   S.loadSlot = function (slot) {
     try { var g = MZ.Save.read(slot); if (!g) { UI.toast('Kein Spielstand gefunden.', 'warn'); return; } }
-    catch (e) { UI.toast('Spielstand defekt: ' + esc(e.message), 'bad'); return; }
+    catch (e) { UI.toast(e.oldMap ? esc(e.message) : 'Spielstand defekt: ' + esc(e.message), e.oldMap ? 'warn' : 'bad'); return; }
     UI.closeAllModals();
     MZ.Game.resume();
   };
   S.loadMenu = function () {
     var rows = MZ.Save.slots.map(function (s) {
       var i = MZ.Save.info(s);
-      return '<div class="slot-row"><b>' + (s === 'auto' ? 'Automatisch' : 'Platz ' + s) + '</b><span>' + (i ? esc(i.date) + ' – ' + esc(i.players) + (i.over ? ' (beendet)' : '') : '<i>leer</i>') + '</span>' +
-        (i ? '<button class="btn small primary" data-load="' + s + '">Laden</button>' : '') + '</div>';
+      return '<div class="slot-row"><b>' + (s === 'auto' ? 'Automatisch' : 'Platz ' + s) + '</b><span>' + (i ? esc(i.date) + ' – ' + esc(i.players) + (i.over ? ' (beendet)' : '') + (MZ.Save.oldMap(i) ? ' <i>(alte Weltkarte)</i>' : '') : '<i>leer</i>') + '</span>' +
+        (i && !MZ.Save.oldMap(i) ? '<button class="btn small primary" data-load="' + s + '">Laden</button>' : '') + '</div>';
     }).join('');
     var m = UI.modal({ title: '📂 Spielstand laden', body: rows + '<div class="slot-row"><b>Datei</b><span>Gesicherten Spielstand von diesem Gerät einlesen</span><label class="btn small">Datei wählen<input type="file" accept=".json,application/json" hidden id="imp-file"></label></div>', buttons: [{ label: 'Zurück' }] });
     $$('[data-load]', m.box).forEach(function (b) { b.onclick = function () { m.close(); S.loadSlot(b.dataset.load); }; });
@@ -46,9 +47,9 @@
       '<p><b>Deine Werte:</b> 👥 Volk (fällt es auf 0: Revolution), 🎩 Elite (fällt sie auf 0: Putsch), 🌍 Ansehen (wie die Welt dich sieht), 🕵️ Geheimdienst (Punkte für Agenten-Einsätze). Und: Die Staatskasse darf nicht lange im Minus sein!</p>' +
       '<p><b>Karte:</b> Tippe auf eine deiner Regionen, um Truppen auszuheben, auszubauen oder zu bewegen. Grüne Felder: dorthin verlegen. Rote Felder: angreifen (nur bei Krieg). Zwei Finger oder Mausrad: zoomen.</p>' +
       '<p><b>🗡️ Geheime Einsätze:</b> Am Schreibtisch kannst du einem anderen Staatschef eine Sahnetorte ins Gesicht drücken lassen – das geht sogar ohne Krieg. Ab Stratege gibt es im Krieg auch das Attentat: Gelingt es, versinkt das Land im Chaos und greift zwei Monate lang nicht an. Fliegt es auf, ist die ganze Welt empört.</p>' +
-      '<p><b>🚀 Raketen & Flotten:</b> Marschflugkörper lagern in einer Region und treffen Ziele bis 6 Regionen weit – einmal abgefeuert sind sie weg. Flugabwehrraketen (nur in Städten, fest eingebaut) fangen Raketen ab und holen Bomber und Jets vom Himmel. Wer übers Meer angreift und auf feindliche Schiffe trifft, muss zuerst die Seeschlacht gewinnen, sonst sinken die Transporter. In jeder Schlacht herrscht Wetter: Starkregen macht den Boden matschig, Nebel verkürzt die Reichweite, Schnee bremst Fahrzeuge.</p>' +
+      '<p><b>🚀 Raketen & Flotten:</b> Marschflugkörper lagern in einer Region und treffen Ziele bis 8 Regionen weit – einmal abgefeuert sind sie weg. Flugabwehrraketen (nur in Städten, fest eingebaut) fangen Raketen ab und holen Bomber und Jets vom Himmel. Wer übers Meer angreift und auf feindliche Schiffe trifft, muss zuerst die Seeschlacht gewinnen, sonst sinken die Transporter. In jeder Schlacht herrscht Wetter: Starkregen macht den Boden matschig, Nebel verkürzt die Reichweite, Schnee bremst Fahrzeuge.</p>' +
       '<p><b>⚙️ Spiel einstellen:</b> Jeder Spieler wählt seine Schwierigkeit (🙂 Leicht, 😐 Normal, 😈 Schwer). Für alle gilt die Spiellänge – ⚡ Schnell: Computerländer kapitulieren beim Fall der Hauptstadt; 🗺️ Lang: jede Region muss einzeln erobert werden – und das Siegziel (75 %, 90 % oder die ganze Welt). Name und Geburtstag kannst du jederzeit im ☰-Menü ändern.</p>' +
-      '<p><b>✈️ Luftkrieg:</b> Baue in einer Region einen Luftverlade-Hub. Von dort springen Fallschirmjäger und fliegen Jets bis zu 3 Regionen weit – auch direkt auf eine Hauptstadt. Bomber zerstören Truppen aus der Ferne, erobern aber nichts. Ein Flugzeugträger ist ein schwimmender Hub und bringt Truppen über den Ozean.</p>' +
+      '<p><b>✈️ Luftkrieg:</b> Baue in einer Region einen Luftverlade-Hub. Von dort springen Fallschirmjäger und fliegen Jets bis zu 4 Regionen weit – auch direkt auf eine Hauptstadt. Bomber zerstören Truppen aus der Ferne, erobern aber nichts. Ein Flugzeugträger ist ein schwimmender Hub und bringt Truppen über den Ozean.</p>' +
       '<p><b>🗄️ Schreibtisch:</b> Pressekonferenzen geben, Spezialeinsätze mit Spezialeinheiten anordnen (gegen Länder im Krieg) und die Leibgarde ausbauen. Je mehr Kriege und je unzufriedener das Land, desto größer die Attentatsgefahr.</p>' +
       '<p><b>Länder gewinnen</b> geht auf drei Wegen: erobern (Hauptstadt einnehmen → ganzes Land kapituliert), aufkaufen (Firmen + Kultur → Beitritt anbieten) oder per Geheimdienst die Regierung austauschen.</p>' +
       '<p><b>Kampf:</b> Kommandiere selbst auf dem Schlachtfeld oder lass automatisch auswerten. Panzer schlagen Infanterie, Hubschrauber jagen Panzer, Flugabwehr holt Flieger vom Himmel, Artillerie schießt aus der Ferne.</p>' +

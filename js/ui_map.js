@@ -1,7 +1,7 @@
 /* MACHTZENTRALE – Weltkarte (Canvas): Hex-Zellen, Grenzen, Truppensteine, Zoomen/Verschieben/Antippen */
 (function () {
   var M = MZ.MapUI = {};
-  var S = 9;                         // Pixel je Hex-Radius in der Grundebene
+  var S = 9 * 225 / MZ.MAP.cols;     // Pixel je Hex-Radius in der Grundebene (Weltkarte bleibt gleich breit)
   var HW = Math.sqrt(3) * S, RH = 1.5 * S;
   var cellReg = {}, centers = {}, cells = [], base = null, baseCtx = null, dirty = true;
   var view = { x: 0, y: 0, z: 1 }, canvas, ctx, dpr = 1, imgs = {}, highlight = null, onSelect = null;

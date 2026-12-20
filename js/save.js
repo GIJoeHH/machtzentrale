@@ -8,19 +8,21 @@
   S.load = function (json) {
     var g = typeof json === 'string' ? JSON.parse(json) : json;
     if (!g || !g.regions || !g.players) throw new Error('Kein gültiger Spielstand');
+    if ((g.mapVer || 1) !== (MZ.MAP.ver || 1) || g.regions.length !== MZ.MAP.regions.length) { var er = new Error('Dieser Spielstand stammt von der alten Weltkarte und passt nicht zur neuen, flächentreuen Karte. Bitte starte ein neues Spiel.'); er.oldMap = true; throw er; }
     MZ.prepareMap();
     MZ.G = g;
     return g;
   };
   S.meta = function (g) {
     g = g || MZ.G;
-    return { date: MZ.dateStr(g.turn), players: g.players.map(function (p) { return p.name + ' (' + MZ.MAP_NAT[p.nat].fname + ')'; }).join(', '), saved: Date.now(), over: !!g.over };
+    return { mapVer: g.mapVer || 1, date: MZ.dateStr(g.turn), players: g.players.map(function (p) { return p.name + ' (' + MZ.MAP_NAT[p.nat].fname + ')'; }).join(', '), saved: Date.now(), over: !!g.over };
   };
   S.write = function (slot) {
     var st = store(); if (!st) return false;
     try { st.setItem(PREFIX + slot, S.serialize()); st.setItem(PREFIX + slot + '_meta', JSON.stringify(S.meta())); return true; }
     catch (e) { return false; }
   };
+  S.oldMap = function (i) { return !!i && (i.mapVer || 1) !== (MZ.MAP.ver || 1); };
   S.read = function (slot) { var st = store(); if (!st) return null; var s = st.getItem(PREFIX + slot); return s ? S.load(s) : null; };
   S.info = function (slot) { var st = store(); if (!st) return null; var m = st.getItem(PREFIX + slot + '_meta'); return m ? JSON.parse(m) : null; };
   S.remove = function (slot) { var st = store(); if (!st) return; st.removeItem(PREFIX + slot); st.removeItem(PREFIX + slot + '_meta'); };

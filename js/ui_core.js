@@ -122,4 +122,24 @@
   };
   UI.relColor = function (v) { return v >= 40 ? '#5fd068' : v >= 0 ? '#9fc5e8' : v > -40 ? '#f0a35e' : '#e8475c'; };
   UI.relWord = function (v) { return v >= 70 ? 'Beste Freunde' : v >= 40 ? 'Freundlich' : v >= 10 ? 'Wohlgesonnen' : v > -10 ? 'Neutral' : v > -40 ? 'Kühl' : v > -70 ? 'Feindselig' : 'Erzfeind'; };
+
+  // ---------- Bilder per Antippen groß ansehen ----------
+  UI.ZOOM_SEL = '.ev-img, .room-head, .br-fx, .face, .ucard, .ustone, .desk-me, .zoomable';
+  UI.ZOOM_SKIP = 'button, a, select, input, label, [data-act], [data-k], [data-id], [data-nat], [data-m], [data-r], [data-opt], .fbtn, .pick-row, .clickable, .nozoom';
+  UI.zoom = function (el) {
+    var cs = getComputedStyle(el), bg = cs.backgroundImage, m = /url\(["']?([^"')]+)["']?\)/.exec(bg || '');
+    var inner;
+    if (!m) { var im = el.tagName === 'IMG' ? el : el.querySelector('img'); if (!im) return false; inner = '<img src="' + im.src + '" alt="">'; }
+    else if (el.classList.contains('quad')) inner = '<div class="zq" style="background-image:url(' + m[1] + ');background-position:' + cs.backgroundPosition + '"></div>';
+    else inner = '<img src="' + m[1] + '" alt="">';
+    var z = document.createElement('div'); z.id = 'zoom'; z.innerHTML = inner + '<span class="zx">✕</span>';
+    z.onclick = function (e) { e.stopPropagation(); z.remove(); };
+    document.body.appendChild(z);
+    return true;
+  };
+  document.addEventListener('click', function (e) {
+    var t = e.target; if (!t || !t.closest || t.closest('#zoom')) return;
+    var el = t.closest(UI.ZOOM_SEL); if (!el || el.closest(UI.ZOOM_SKIP) || el.classList.contains('emoji') || el.classList.contains('placeholder')) return;
+    if (UI.zoom(el)) { e.stopPropagation(); e.preventDefault(); }
+  }, true);
 })();

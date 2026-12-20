@@ -3,7 +3,7 @@
   var UI = MZ.UI, B = MZ.Battle, BU = MZ.BattleUI = {};
   var $ = UI.$, $$ = UI.$$, esc = MZ.esc;
   var b = null, onDone = null, sel = null, busy = false, disp = null;
-  var TERR_IMG = { ebene: 't_ebene', wald: 't_wald', berg: 't_berg', stadt: 't_stadt', wasser: 't_wasser', sand: 't_ebene', schnee: 't_ebene', matsch: 't_ebene' };
+  var TERR_IMG = { ebene: 't_ebene', wald: 't_wald', berg: 't_berg', stadt: 't_stadt', wasser: 't_wasser', sand: 't_ebene', schnee: 't_schnee', matsch: 't_matsch' };
 
   BU.start = function (battle, done) {
     b = battle; onDone = done; sel = null; busy = false; disp = null;

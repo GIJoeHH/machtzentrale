@@ -74,15 +74,15 @@ small { display: block; }
 .setup-head h1 { flex: 1; font-size: 1.4em; color: var(--gold); margin: 0; }
 .setup-body { padding: 16px 18px 40px; }
 .setup-top { display: flex; flex-wrap: wrap; gap: 18px; align-items: center; margin-bottom: 14px; }
-.pcards { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 480px)); gap: 14px; justify-content: center; }
-.pcard { background: var(--panel); border: 1px solid var(--line); border-top: 4px solid var(--pc); border-radius: var(--r); padding: 14px; }
+.pcards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(330px, 100%), 480px)); gap: 14px; justify-content: center; }
+.pcard { min-width: 0; overflow: hidden; background: var(--panel); border: 1px solid var(--line); border-top: 4px solid var(--pc); border-radius: var(--r); padding: 14px; }
 .pc-head { display: flex; gap: 10px; align-items: center; margin-bottom: 8px; }
 .pc-no { width: 32px; height: 32px; border-radius: 50%; background: var(--pc); color: #000; font-weight: 800; display: flex; align-items: center; justify-content: center; }
 .pc-name { flex: 1; background: #0c1830; border: 1px solid var(--line); color: var(--text); border-radius: 8px; padding: .5em .7em; }
 .pc-label { margin: 10px 0 4px; color: var(--muted); font-size: .8em; text-transform: uppercase; letter-spacing: .08em; }
 .pc-desc { color: var(--muted); font-size: .85em; margin-top: 4px; }
-.faces { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
-.fbtn { padding: 0; border: 2px solid transparent; border-radius: 50%; background: none; aspect-ratio: 1; }
+.faces { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; max-width: 100%; }
+.fbtn { min-width: 0; width: 100%; box-sizing: border-box; padding: 0; border: 2px solid transparent; border-radius: 50%; background: none; aspect-ratio: 1; }
 .fbtn .face { width: 100%; height: 100%; border: none; }
 .fbtn.on { border-color: var(--pc); box-shadow: 0 0 12px var(--pc); }
 .natpick { display: flex; gap: 10px; align-items: center; }
@@ -404,8 +404,6 @@ table.world tr.me { background: rgba(217,164,65,.15); }
 .gift-list li { background: rgba(255,215,90,.1); border: 1px solid rgba(255,215,90,.35); border-radius: 10px; padding: 8px 10px; }
 .gift-list li span { margin-right: 6px; }
 /* Wetter auf dem Schlachtfeld */
-.cell.t-matsch { filter: sepia(.9) saturate(1.4) hue-rotate(-12deg) brightness(.55); }
-.cell.t-schnee { filter: grayscale(1) brightness(1.7) contrast(.8); }
 #board { position: relative; }
 #board.w-regen::after, #board.w-schnee::after, #board.w-nebel::after { content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 5; border-radius: inherit; }
 #board.w-regen::after { background-image: repeating-linear-gradient(105deg, rgba(170,200,255,.28) 0 1px, transparent 1px 14px); background-size: 40px 40px; animation: rain .35s linear infinite; }
@@ -414,3 +412,11 @@ table.world tr.me { background: rgba(217,164,65,.15); }
 @keyframes rain { from { background-position: 0 0; } to { background-position: -10px 40px; } }
 @keyframes snow { from { background-position: 0 0, 11px 7px; } to { background-position: 8px 38px, 3px 30px; } }
 .wx { white-space: nowrap; }
+/* Bild-Vergrößerung */
+.ev-img, .room-head, .br-fx, .face, .ucard, .desk-me, .zoomable { cursor: zoom-in; }
+.fbtn .face, button .face, [data-act] .face { cursor: pointer; }
+#zoom { position: fixed; inset: 0; z-index: 9999; background: rgba(3,8,18,.92); display: flex; align-items: center; justify-content: center; padding: 3vmin; cursor: zoom-out; animation: zin .18s ease-out; }
+#zoom img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 12px; box-shadow: 0 10px 50px #000; }
+#zoom .zq { width: min(90vw, 90vh); height: min(90vw, 90vh); background-size: 200% 200%; background-repeat: no-repeat; border-radius: 14px; box-shadow: 0 10px 50px #000; }
+#zoom .zx { position: absolute; top: max(12px, env(safe-area-inset-top)); right: 16px; font-size: 26px; color: #fff; background: rgba(255,255,255,.12); width: 44px; height: 44px; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
+@keyframes zin { from { opacity: 0; transform: scale(.97); } to { opacity: 1; transform: none; } }

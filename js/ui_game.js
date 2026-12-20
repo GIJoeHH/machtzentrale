@@ -94,14 +94,14 @@
     UI.modal({ cls: 'evcard', noClose: true, body:
       '<div class="ev-img" style="background-image:url(' + (ev.imgSrc || UI.img('events/' + ev.img)) + ')"><span class="ev-date">' + MZ.dateStr(MZ.G.turn) + '</span></div>' +
       '<div class="ev-main"><div class="ev-who">' + who + '</div>' +
-      '<h2>' + esc(ev.title) + '</h2><p class="ev-text">' + esc(txt) + '</p></div>',
+      '<h2>' + esc(MZ.EV.text(p, ev.title, ctx)) + '</h2><p class="ev-text">' + esc(txt) + '</p></div>',
       buttons: ev.opts.map(function (o, i) { return { label: esc(MZ.EV.text(p, o.l, ctx)) + (junior() ? hint(o) : ''), cls: 'opt', onClick: function () {
         var res = E.resolveCard(p, card, i);
         UI.modal({ cls: 'evresult', body: '<p>' + esc(res) + '</p>' + valuesMini(p), buttons: [{ label: 'Weiter', cls: 'primary' }], onClose: function () { done(); } });
       } }; }) });
   };
   // Geburtstag
-  Game.GIFT_IMG = 'ev_jubel';
+  Game.GIFT_IMG = 'ev_geburtstag';
   Game.giftCard = function (p, card, done) {
     var body = '<div class="ev-img" style="background-image:url(' + UI.img('events/' + Game.GIFT_IMG) + ')"><span class="ev-date">' + MZ.dateStr(MZ.G.turn) + '</span></div>' +
       '<div class="ev-main gift-main"><div class="confetti">🎈🎉🎁🎊🎂🎊🎁🎉🎈</div><h2>' + (card.big ? '🎂 Alles Gute zum Geburtstag, ' + esc(p.name) + '!' : '🎁 Geburtstagsmonat!') + '</h2>' +
@@ -465,7 +465,7 @@
     }
     bind();
   };
-  Game.NAVAL_IMG = 'ev_mobilmachung';
+  Game.NAVAL_IMG = 'ev_seeschlacht';
   // Ergebnis einer Seeschlacht (oder des Beschusses der Landungsboote)
   Game.navalResult = function (out, bt, done) {
     var p = P(), attMe = bt.attNat === p.nat, won = out.convoy ? null : out.won;

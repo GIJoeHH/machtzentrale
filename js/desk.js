@@ -2,7 +2,7 @@
 (function () {
   var E = MZ.E, D = MZ.Desk = {};
   // Bilder – vorerst vorhandene Platzhalter; neue Bilder (schreibtisch, ev_presse, ev_attentat, ev_spezialeinsatz) hier eintragen
-  D.IMG = { desk: 'schreibtisch', presse: 'ev_presse', attentat: 'ev_attentat', einsatz: 'ev_spezialeinsatz' };
+  D.IMG = { desk: 'schreibtisch', presse: 'ev_presse_ich', presseAlt: 'ev_presse', attentat: 'ev_attentat', einsatz: 'ev_spezialeinsatz' };
   function ok(m, x) { var o = { ok: true, msg: m }; if (x) for (var k in x) o[k] = x[k]; return o; }
   function fail(m) { return { ok: false, msg: m }; }
   function needAP(p) { return p.ap < 1 ? 'Keine Aktionspunkte mehr in diesem Monat.' : null; }
@@ -98,15 +98,28 @@
       desc: 'Die größte Truppenansammlung des Gegners schwächen.', win: 'Volltreffer! Die Basis in {R} ist ein Trümmerfeld.', lose: 'Die Wachen waren vorbereitet. Deine Leute werden gefangen genommen.' },
     infiltration: { name: 'Hauptstadt infiltrieren', icon: '🥷', spez: 3,
       desc: 'Agenten schleichen sich in die feindliche Hauptstadt: Truppen dort −50 %, Stabilität sinkt.', win: 'Deine Leute legen in {R} die Kasernen lahm. Chaos in der Regierung!', lose: 'Entdeckt! Das Team wird in {R} geschnappt.' },
+    torte: { name: 'Torten-Attentat', icon: '🎂', spez: 1, junior: true, anyTarget: true, img: 'ev_torte', mod: 0.1,
+      desc: 'Ein Agent drückt dem Staatschef eines anderen Landes vor laufender Kamera eine Sahnetorte ins Gesicht. Geht auch ohne Krieg.',
+      win: 'Platsch! {L} von {N} steht mit Sahne im Gesicht vor den Kameras. Die ganze Welt lacht – nur {N} nicht.', lose: 'Der Tortenwerfer rutscht auf dem roten Teppich aus und wird geschnappt. Peinlich!' },
+    attentat: { name: 'Attentat auf den Staatschef', icon: '🗡️', spez: 3, img: 'ev_attentat_befehl', mod: -0.15,
+      desc: 'Den Staatschef eines Kriegsgegners ausschalten: Das Land versinkt im Chaos, die Armee ist führungslos. Fliegt es auf, ist die Welt empört.',
+      win: 'Der Anschlag auf {L} gelingt. {N} versinkt im Chaos, die Generäle streiten um die Macht.', lose: 'Das Attentat auf {L} scheitert. Die Attentäter werden gefasst und packen aus.' },
     general: { name: 'General entführen', icon: '🎯', spez: 3,
       desc: 'Den obersten General des Gegners entführen: Seine Armee ist kopflos.', win: 'Der General sitzt in deinem Keller. Die feindlichen Truppen sind ratlos.', lose: 'Der General war ein Doppelgänger. Falle!' }
   };
   D.spezAvail = function (p) { return MZ.sum(MZ.natRegions(p.nat), function (r) { return E.movable(r, 'spez'); }); };
-  D.opTargets = function (p) { return Object.keys(MZ.G.nations).filter(function (n) { return n !== p.nat && MZ.nat(n).alive && MZ.atWar(p.nat, n); }); };
+  D.opTargets = function (p, op) {
+    var any = op && D.OPS[op] && D.OPS[op].anyTarget;
+    return Object.keys(MZ.G.nations).filter(function (n) { return n !== p.nat && MZ.nat(n).alive && (any || MZ.atWar(p.nat, n)); });
+  };
+  D.anyOps = function (p) { return Object.keys(D.OPS).some(function (k) { return D.OPS[k].anyTarget && (p.mode !== 'junior' || D.OPS[k].junior); }); };
+  D.leaderName = function (n) { var x = MZ.nat(n); return x.successor || (MZ.MAP_NAT[n] ? MZ.MAP_NAT[n].leader : MZ.natName(n)); };
+  D.SUCC = ['General Brumm', 'Marschall Eisenfaust', 'Oberst Grimm', 'Präsidentin Kalt', 'Admiral Sturm', 'Interimschef Wackel', 'Notkanzler Zitter', 'Hofrat Bange'];
   D.opChance = function (p, op, nat) {
     var o = D.OPS[op], extra = Math.max(0, D.spezAvail(p) - o.spez);
     var c = 0.5 + Math.min(0.15, extra * 0.03) + (E.minister(p, 'geheim') ? (E.minister(p, 'geheim').loy - 50) / 250 : 0);
     if (nat) c -= (MZ.nat(nat).stab - 50) / 400;
+    if (o.mod) c += o.mod;
     if (p.mode === 'junior') c += 0.15;
     return MZ.clamp(c, 0.15, 0.9);
   };
@@ -115,7 +128,8 @@
     if (p.mode === 'junior' && !o.junior) return 'Im Junior-Modus nicht verfügbar.';
     if (p.opTurn === MZ.G.turn) return 'Nur ein Spezialeinsatz pro Monat.';
     if (D.spezAvail(p) < o.spez) return 'Dafür brauchst du ' + o.spez + ' einsatzbereite Spezialeinheiten (Truppen ausheben).';
-    if (!o.noTarget && (!nat || D.opTargets(p).indexOf(nat) < 0)) return 'Nur gegen Länder, mit denen du im Krieg bist.';
+    if (!o.noTarget && !nat) return 'Wähle zuerst ein Ziel.';
+    if (!o.noTarget && D.opTargets(p, op).indexOf(nat) < 0) return 'Nur gegen Länder, mit denen du im Krieg bist.';
     return needAP(p);
   };
   // Spezialeinheiten aus den eigenen Regionen nehmen (für Verluste)
@@ -141,19 +155,39 @@
     if (op === 'sabotage') tr = MZ.natRegions(nat).reduce(function (m, r) { return MZ.upower(r.units) > MZ.upower(m.units) ? r : m; }, MZ.natRegions(nat)[0]);
     if (op === 'infiltration') tr = MZ.reg(MZ.nat(nat).capital);
     if (tr) rname = MZ.regName(tr.id);
-    var txt = (success ? o.win : o.lose).replace('{R}', rname || (nat ? MZ.natName(nat) : ''));
+    var txt = (success ? o.win : o.lose).replace('{R}', rname || (nat ? MZ.natName(nat) : '')).replace(/\{L\}/g, nat ? D.leaderName(nat) : '').replace(/\{N\}/g, nat ? MZ.natName(nat) : '');
+    var tpl = nat && MZ.playerOfNat(nat);
     if (success) {
       markUsed(p, o.spez);
       if (op === 'geisel') { E.vadd(p, 'volk', 8); E.vadd(p, 'ansehen', 4); }
       if (op === 'sabotage' && tr) { cut(tr.units, 0.4); }
       if (op === 'infiltration' && tr) { cut(tr.units, 0.5); MZ.nat(nat).stab = MZ.clamp(MZ.nat(nat).stab - 15, 0, 100); }
+      if (op === 'torte') { MZ.nat(nat).stab = MZ.clamp(MZ.nat(nat).stab - 8, 0, 100); E.vadd(p, 'volk', 5); E.vadd(p, 'ansehen', 1); MZ.addRel(p.nat, nat, -8);
+        if (tpl) { E.vadd(tpl, 'volk', -4); E.vadd(tpl, 'ansehen', -3); E.news(tpl, '🎂 Torten-Attentat! Ein Agent aus ' + MZ.natName(p.nat) + ' hat dir eine Sahnetorte ins Gesicht gedrückt. Live im Fernsehen.', 'bad'); } }
+      if (op === 'attentat') {
+        if (tpl) { E.vadd(tpl, 'volk', -6); E.vadd(tpl, 'elite', -5); MZ.nat(nat).stab = MZ.clamp(MZ.nat(nat).stab - 15, 0, 100);
+          E.news(tpl, '🗡️ Anschlag auf dich! Agenten aus ' + MZ.natName(p.nat) + ' haben es versucht – du hast knapp überlebt. Das Land ist in Aufruhr.', 'bad');
+          txt = 'Der Anschlag auf ' + MZ.natName(nat) + ' trifft – aber der Staatschef überlebt knapp. Das Land ist in Aufruhr.'; }
+        else {
+          var x = MZ.nat(nat), old = D.leaderName(nat); x.successor = MZ.pick(D.SUCC.filter(function (s) { return s !== old; })); x.leaderOut = (x.leaderOut || 0) + 1;
+          x.stab = MZ.clamp(x.stab - 30, 0, 100); x.chaos = G.turn + 2;
+          MZ.natRegions(nat).forEach(function (r) { cut(r.units, 0.15); r.unrest = Math.min(100, (r.unrest || 0) + 15); });
+          txt += ' Neuer Machthaber: ' + x.successor + '.';
+        }
+        E.vadd(p, 'elite', 3);
+        if (MZ.chance(0.35)) { E.vadd(p, 'ansehen', -10); Object.keys(G.nations).forEach(function (n) { if (n !== p.nat && n !== nat && MZ.nat(n).alive) MZ.addRel(p.nat, n, -6); }); txt += ' Leider führt eine Spur zu dir – die Welt ist empört.'; }
+        else txt += ' Niemand kann dir etwas nachweisen.';
+      }
       if (op === 'general') { MZ.natRegions(nat).forEach(function (r) { cut(r.units, 0.2); }); MZ.nat(nat).stab = MZ.clamp(MZ.nat(nat).stab - 8, 0, 100); E.vadd(p, 'elite', 3); }
-      var tp = nat && MZ.playerOfNat(nat); if (tp) E.news(tp, '💥 Spezialeinsatz von ' + MZ.natName(p.nat) + ' in deinem Land!', 'bad');
+      var tp = op !== 'torte' && op !== 'attentat' && tpl; if (tp) E.news(tp, '💥 Spezialeinsatz von ' + MZ.natName(p.nat) + ' in deinem Land!', 'bad');
       E.news(p, o.icon + ' ' + o.name + ': Erfolg!', 'good');
     } else {
       var lost = p.mode === 'junior' ? 1 : o.spez;
       takeSpez(p, lost); markUsed(p, 0);
       if (op === 'geisel') E.vadd(p, 'volk', -3);
+      else if (op === 'torte') { E.vadd(p, 'volk', -2); MZ.addRel(p.nat, nat, -12); }
+      else if (op === 'attentat') { E.vadd(p, 'ansehen', -12); MZ.addRel(p.nat, nat, -30); Object.keys(G.nations).forEach(function (n) { if (n !== p.nat && n !== nat && MZ.nat(n).alive) MZ.addRel(p.nat, n, -5); });
+        if (tpl) E.news(tpl, '🗡️ Ein Anschlag auf dich wurde vereitelt! Die Spur führt nach ' + MZ.natName(p.nat) + '.', 'warn'); }
       else { E.vadd(p, 'ansehen', -3); if (nat) MZ.addRel(p.nat, nat, -10); }
       E.news(p, o.icon + ' ' + o.name + ' gescheitert.', 'bad');
       txt += ' (' + lost + ' Spezialeinheit' + (lost > 1 ? 'en' : '') + ' verloren)';
@@ -180,40 +214,41 @@
   };
 
   // Pressefragen: ganz normale Ereigniskarten mit press: true (werden nie zufällig gezogen)
+  function pressSpeaker(p) { return { face: MZ.UI.playerFace(p, 'md'), role: 'Du am Rednerpult', name: p.name + ' – Fragen der Presse' }; }
   function warCount(p) { return MZ.G.wars.filter(function (k) { return k.split('|').indexOf(p.nat) >= 0; }).length; }
   MZ.EV.add([
-    { id: 'press_krieg', press: true, img: D.IMG.presse, who: 'aussen', mood: 0, title: 'Pressekonferenz: Der Krieg',
+    { id: 'press_krieg', press: true, img: D.IMG.presse, speaker: pressSpeaker, who: 'aussen', mood: 0, title: 'Pressekonferenz: Der Krieg',
       t: '„Herr Kanzler, Sie führen Krieg. Wann ist er vorbei – und was kostet er uns?“', tj: 'Eine Reporterin fragt: „Warum gibt es Krieg, und wann ist er zu Ende?“',
       cond: function (p) { return warCount(p) > 0; },
       opts: [{ l: '„Bald. Wir sind auf der Siegerstraße!“', e: { volk: 4, ansehen: -2 }, r: 'Das Publikum klatscht. Ob du recht hast, zeigt sich noch.' },
              { l: '„Wir wollen Frieden – aber nicht um jeden Preis.“', e: { ansehen: 4, elite: -2 }, r: 'Ausgewogen. Die Generäle murren leise.' },
              { l: '„Kein Kommentar.“', e: { volk: -3 }, r: 'Die Schlagzeile morgen: „Regierung weiß nicht weiter“.' }] },
-    { id: 'press_wirtschaft', press: true, img: D.IMG.presse, who: 'finanz', mood: 0, title: 'Pressekonferenz: Die Wirtschaft',
+    { id: 'press_wirtschaft', press: true, img: D.IMG.presse, speaker: pressSpeaker, who: 'finanz', mood: 0, title: 'Pressekonferenz: Die Wirtschaft',
       t: '„Die Preise steigen, die Menschen sorgen sich ums Geld. Was tun Sie dagegen?“', tj: 'Ein Reporter fragt: „Alles wird teurer. Was machst du dagegen?“',
       opts: [{ l: 'Entlastungspaket versprechen', e: { volk: 6, geld: -0.4 }, r: 'Jubel in den Fußgängerzonen, Stirnrunzeln im Finanzministerium.' },
              { l: '„Sparen ist jetzt Bürgerpflicht.“', e: { geld: 0.4, volk: -4, elite: 2 }, r: 'Die Banker nicken. Das Volk nicht.' },
              { l: 'Den Nachbarn die Schuld geben', e: { volk: 3, relN: -8 }, r: '{NB} ist beleidigt, aber zu Hause kommt es gut an.' }] },
-    { id: 'press_skandal', press: true, img: D.IMG.presse, who: 'innen', mood: 3, title: 'Pressekonferenz: Unangenehme Frage',
+    { id: 'press_skandal', press: true, img: D.IMG.presse, speaker: pressSpeaker, who: 'innen', mood: 3, title: 'Pressekonferenz: Unangenehme Frage',
       t: '„Stimmt es, dass Ihr Minister {MIN:wirt} Steuergeld für ein vergoldetes Aquarium ausgegeben hat?“', tj: 'Eine Reporterin fragt: „Stimmt es, dass ein Minister ein goldenes Aquarium gekauft hat?“',
       opts: [{ l: '„Das prüfen wir lückenlos.“', e: { ansehen: 2, volk: 1 }, r: 'Klingt seriös. Das Aquarium verschwindet still.' },
              { l: 'Den Minister öffentlich rügen', e: { volk: 4, minLoy: { k: 'wirt', v: -20 } }, r: 'Das Volk applaudiert, der Minister schmollt.' },
              { l: '„Fische haben auch ein Recht auf Luxus!“', e: { volk: -4, ansehen: -2 }, r: 'Das Video geht um die Welt. Leider.' }] },
-    { id: 'press_ausland', press: true, img: D.IMG.presse, who: 'aussen', mood: 0, title: 'Pressekonferenz: Ausland',
+    { id: 'press_ausland', press: true, img: D.IMG.presse, speaker: pressSpeaker, who: 'aussen', mood: 0, title: 'Pressekonferenz: Ausland',
       t: '„{RIVAL} nennt Sie einen Angeber. Was sagen Sie dazu?“', tj: 'Ein Reporter sagt: „{RIVAL} findet dich doof. Was sagst du?“',
       opts: [{ l: 'Zurückpoltern', e: { volk: 4, relR: -15 }, r: 'Zu Hause feiern sie dich, in {RIVAL} brennen deine Plakate.' },
              { l: 'Gelassen bleiben', e: { ansehen: 4 }, r: '„Souverän“, schreiben die Zeitungen.' },
              { l: 'Ein Treffen anbieten', e: { relR: 12, elite: -2 }, r: '{RIVAL} ist überrascht und nimmt an.' }] },
-    { id: 'press_sicherheit', press: true, img: D.IMG.presse, who: 'geheim', mood: 2, title: 'Pressekonferenz: Sicherheit',
+    { id: 'press_sicherheit', press: true, img: D.IMG.presse, speaker: pressSpeaker, who: 'geheim', mood: 2, title: 'Pressekonferenz: Sicherheit',
       t: '„Es gibt Gerüchte über Anschlagspläne gegen Sie. Haben Sie Angst?“', tj: 'Eine Reporterin fragt: „Hast du Angst vor Bösewichten?“',
       opts: [{ l: '„Angst? Ich nicht!“', e: { volk: 3, ansehen: 2 }, r: 'Mutig. Deine Leibwächter schwitzen trotzdem.' },
              { l: 'Mehr Geld für den Geheimdienst ankündigen', e: { geheim: 12, geld: -0.3 }, r: 'Der Geheimdienst freut sich über neue Spielzeuge.' },
              { l: 'Die Presse rauswerfen lassen', e: { elite: 3, volk: -4, ansehen: -3 }, r: 'Die Bilder von weggetragenen Reportern gehen um die Welt.' }] },
-    { id: 'press_zukunft', press: true, img: D.IMG.presse, who: 'wirt', mood: 1, title: 'Pressekonferenz: Die Zukunft',
+    { id: 'press_zukunft', press: true, img: D.IMG.presse, speaker: pressSpeaker, who: 'wirt', mood: 1, title: 'Pressekonferenz: Die Zukunft',
       t: '„Was ist Ihre große Vision für das Land?“', tj: 'Ein Kind aus der Schülerzeitung fragt: „Was ist dein großer Plan?“',
       opts: [{ l: '„Wir werden die Ersten auf dem Mond sein!“', e: { forsch: 30, geld: -0.3 }, r: 'Die Labore bekommen Extra-Geld. Die Raketenbauer jubeln.' },
              { l: '„Jeder bekommt einen Feiertag mehr.“', e: { volk: 6, geld: -0.3 }, r: 'Das Land liebt dich – und schläft länger.' },
              { l: '„Ordnung, Disziplin, Fleiß.“', e: { elite: 4, volk: -2 }, r: 'Die Wirtschaft ist begeistert, die Schüler weniger.' }] },
-    { id: 'press_gerucht', press: true, img: D.IMG.presse, who: 'innen', mood: 3, title: 'Pressekonferenz: Gerüchte',
+    { id: 'press_gerucht', press: true, img: D.IMG.presse, speaker: pressSpeaker, who: 'innen', mood: 3, title: 'Pressekonferenz: Gerüchte',
       t: '„Man sagt, Sie seien krank und regierten nur noch per Telefon. Was ist dran?“',
       modes: ['stratege', 'erwachsen'],
       opts: [{ l: 'Vor laufender Kamera Liegestütze machen', e: { volk: 5, ansehen: 1 }, r: 'Zwanzig Stück. Das Video wird ein Hit.' },

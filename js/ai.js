@@ -23,7 +23,7 @@
       recruit(id);
       rockets(id, agg);
       reinforce(id);
-      fight(id, agg, attacksOnHumans);
+      if (!(G.nations[id].chaos > G.turn)) fight(id, agg, attacksOnHumans);
       diplomacy(id, agg);
     });
     // Beziehungen gleichen sich langsam an; ab und zu gibt es Grenzstreit

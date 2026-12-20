@@ -532,7 +532,7 @@
   };
 
   // ---------- Räume ----------
-  function roomHead(bg, title) { return '<div class="room-head" style="background-image:url(' + UI.img('bg/' + bg) + ')">' + (title ? '<h2>' + title + '</h2>' : '') + '</div>'; }
+  function roomHead(bg, title, cls) { return '<div class="room-head' + (cls ? ' ' + cls : '') + '" style="background-image:url(' + UI.img('bg/' + bg) + ')">' + (title ? '<h2>' + title + '</h2>' : '') + '</div>'; }
   Game.roomHead = roomHead;
   Game.room = function (id, arg) {
     var p = P();
@@ -667,8 +667,8 @@
   // ---------- Schreibtisch: alles Persönliche ----------
   ROOMS.desk = function (p, nat) {
     var D = MZ.Desk, t = D.threat(p), g = D.guard(p), lvlT = D.threatLabel(t);
-    var targets = D.opTargets(p); if (!nat || targets.indexOf(nat) < 0) nat = targets[0];
-    var h = roomHead(MZ.Desk.IMG.desk, '🗄️ Schreibtisch') + '<p class="muted">Hier erledigst du alles Persönliche. Noch <b>' + p.ap + ' AP</b> in diesem Monat.</p><div class="desk-grid">';
+    var targets = D.anyOps(p) ? D.opTargets(p, 'torte') : D.opTargets(p); if (!nat || targets.indexOf(nat) < 0) nat = D.opTargets(p)[0] || targets[0];
+    var h = roomHead('desk/desk_' + p.face, '🗄️ Schreibtisch', 'desk-me') + '<p class="muted">Hier erledigst du alles Persönliche. Noch <b>' + p.ap + ' AP</b> in diesem Monat.</p><div class="desk-grid">';
     // Pressekonferenz
     var pe = D.pressCheck(p);
     h += '<section class="desk-box"><div class="desk-pic" style="background-image:url(' + UI.img('events/' + D.IMG.presse) + ')"></div><h3>🎤 Pressekonferenz</h3><p>Stell dich den Fragen der Journalisten. Gute Antworten bringen Beliebtheit, schlechte gehen um die Welt.</p>' +
@@ -683,7 +683,7 @@
     // Spezialeinsätze
     var avail = D.spezAvail(p);
     h += '<section class="desk-box wide"><h3>🥷 Spezialeinsätze</h3><p>Einsatzbereite Spezialeinheiten: <b>' + avail + '</b> <small class="muted">(ausheben über „Truppen ausheben“ in einer deiner Regionen)</small></p>';
-    if (targets.length) h += '<div class="seg desk-targets">' + targets.map(function (n) { return '<button class="' + (n === nat ? 'on' : '') + '" data-nat="' + n + '">' + UI.flag(n) + ' ' + esc(MZ.natName(n)) + '</button>'; }).join('') + '</div>';
+    if (targets.length) h += '<div class="seg desk-targets">' + targets.map(function (n) { return '<button class="' + (n === nat ? 'on' : '') + '" data-nat="' + n + '">' + UI.flag(n) + ' ' + esc(MZ.natName(n)) + (MZ.atWar(p.nat, n) ? ' ⚔️' : '') + '</button>'; }).join('') + '</div>' + (nat ? '<p class="small muted">Ziel: <b>' + esc(MZ.natName(nat)) + '</b> · Staatschef: ' + esc(D.leaderName(nat)) + (MZ.atWar(p.nat, nat) ? '' : ' · <i>kein Krieg – nur Torten erlaubt</i>') + '</p>' : '');
     else h += '<p class="muted small">Einsätze gegen andere Länder gehen nur im Krieg. Die Geiselbefreiung geht immer.</p>';
     h += '<div class="actlist">' + Object.keys(D.OPS).map(function (k) {
       var o = D.OPS[k]; if (p.mode === 'junior' && !o.junior) return '';
@@ -707,10 +707,10 @@
     $$('[data-op]', box).forEach(function (b) { b.onclick = function () {
       var k = b.dataset.op, o = D.OPS[k], tn = o.noTarget ? null : nat, err = D.opCheck(p, k, tn);
       if (err) { UI.toast(esc(err), 'bad'); return; }
-      UI.confirm(o.icon + ' ' + o.name, (tn ? 'Ziel: ' + esc(MZ.natName(tn)) + '. ' : '') + 'Erfolgschance etwa ' + Math.round(D.opChance(p, k, tn) * 100) + ' %. Scheitert der Einsatz, verlierst du Spezialeinheiten.', 'Einsatz starten', function () {
+      UI.confirm(o.icon + ' ' + o.name, (o.img ? '<span class="ev-img conf-img" style="background-image:url(' + UI.img('events/' + o.img) + ')"></span>' : '') + (tn ? 'Ziel: ' + esc(MZ.natName(tn)) + (k === 'torte' || k === 'attentat' ? ' (' + esc(D.leaderName(tn)) + ')' : '') + '. ' : '') + 'Erfolgschance etwa ' + Math.round(D.opChance(p, k, tn) * 100) + ' %. Scheitert der Einsatz, verlierst du Spezialeinheiten.', 'Einsatz starten', function () {
         var res = D.runOp(p, k, tn);
         MZ.MapUI.dirty(); Game.refresh(); MZ.Save.autosave();
-        UI.modal({ cls: 'evresult', body: '<div class="ev-img" style="background-image:url(' + UI.img('events/' + D.IMG.einsatz) + ')"></div><h2>' + (res.success ? '✅ Erfolg!' : '❌ Gescheitert') + '</h2><p>' + esc(res.msg) + '</p>',
+        UI.modal({ cls: 'evresult', body: '<div class="ev-img" style="background-image:url(' + UI.img('events/' + (o.img || D.IMG.einsatz)) + ')"></div><h2>' + (res.success ? '✅ Erfolg!' : '❌ Gescheitert') + '</h2><p>' + esc(res.msg) + '</p>',
           buttons: [{ label: 'Weiter', cls: 'primary' }], onClose: function () { rerender(nat); } });
       });
     }; });

@@ -7,10 +7,10 @@
     if (MZ.MAP) MZ.MAP.regions.forEach(function (r) { if (FIX[r.name]) r.terrain = FIX[r.name]; });
     // Ozeanrouten: lange Seewege über die großen Ozeane – nur mit Schiff in der Truppe
     var OCEAN = [['New York', 'London'], ['Halifax', 'Dublin'], ['Miami', 'Lissabon'], ['Salvador', 'Dakar'], ['Buenos Aires', 'Kapstadt'],
-      ['Los Angeles', 'Tokio'], ['Seattle', 'Sapporo'], ['Sydney', 'Santiago'], ['Mumbai', 'Daressalam'], ['Perth', 'Antananarivo'], ['Chennai', 'Jakarta']];
+      ['Los Angeles', 'Tokio'], ['Seattle', 'Sapporo'], ['Sydney', 'Santiago'], ['Mumbai', 'Daressalam'], ['Perth', 'Antananarivo'], ['Chennai', 'Jakarta'], ['Nome', 'Anadyr']];
     if (MZ.MAP) {
       var byName = {}; MZ.MAP.regions.forEach(function (r) { r.ocean = r.ocean || []; byName[r.name] = r; });
-      var ALT = { Sydney: 'Canberra' };
+      var ALT = { Sydney: 'Canberra', Nome: 'Anchorage', Anadyr: 'Petropawlowsk' };
       OCEAN.forEach(function (o) { var a = byName[o[0]] || byName[ALT[o[0]]], b = byName[o[1]] || byName[ALT[o[1]]]; if (!a || !b) return; if (a.ocean.indexOf(b.id) < 0) a.ocean.push(b.id); if (b.ocean.indexOf(a.id) < 0) b.ocean.push(a.id); });
     }
     // Porträts der Staatschefs (Nachlieferung)

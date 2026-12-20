@@ -18,7 +18,7 @@
     // o: {attNat, defNat, attUnits, defUnits, to, from, humanAtt, humanDef, genAtt, genDef, juniorAtt, juniorDef}
     var mreg = MZ.MAP.regions[o.to];
     var terr = mreg ? mreg.terrain : 'flach';
-    var anySea = has(o.attUnits, 'marine') || has(o.defUnits, 'marine');
+    var anySea = MZ.UNIT_ORDER.some(function (k) { return MZ.UNITS[k].sea && (has(o.attUnits, k) || has(o.defUnits, k)); });
     var b = { w: W, h: H, terrain: terr, grid: [], units: [], reserve: { att: [], def: [] }, orbit: [], side: 'att', round: 1, log: [], winner: null,
       human: { att: !!o.humanAtt, def: !!o.humanDef }, gen: { att: !!o.genAtt, def: !!o.genDef }, junior: { att: !!o.juniorAtt, def: !!o.juniorDef },
       sturm: { att: false, def: false }, luck: { att: false, def: false }, sturmNow: null, nid: 1, meta: o, water: anySea, events: [] };

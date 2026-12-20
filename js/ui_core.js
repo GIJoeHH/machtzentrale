@@ -66,9 +66,11 @@
   };
   UI.unitImg = function (type, cls) {
     var d = MZ.UNITS[type];
+    if (d.noimg) return '<span class="ustone emoji ' + (cls || '') + '">' + d.emoji + '</span>';
     return '<img class="ustone ' + (cls || '') + '" src="' + UI.img('units/u_' + d.img) + '" alt="' + d.name + '">';
   };
   UI.unitCard = function (type) {
+    if (MZ.UNITS[type].noimg) return '<div class="ucard emoji">' + MZ.UNITS[type].emoji + '</div>';
     return '<div class="ucard" style="background-image:url(' + UI.img('units/uc_' + MZ.UNITS[type].img) + ')"></div>';
   };
 

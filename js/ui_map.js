@@ -23,7 +23,7 @@
     base = {};   // nur noch die Maße der Weltkarte
     base.width = Math.ceil((MZ.MAP.cols + 1) * HW); base.height = Math.ceil(MZ.MAP.rows * RH + 2 * S);
     ['map/map_ozean'].forEach(function (k) { var im = new Image(); im.src = MZ.UI.img(k); im.onload = function () { M.draw(); }; imgs[k] = im; });
-    MZ.UNIT_ORDER.forEach(function (k) { var im = new Image(); im.src = MZ.UI.img('units/u_' + MZ.UNITS[k].img); imgs['u_' + k] = im; im.onload = function () { M.draw(); }; });
+    MZ.UNIT_ORDER.filter(function (k) { return !MZ.UNITS[k].noimg; }).forEach(function (k) { var im = new Image(); im.src = MZ.UI.img('units/u_' + MZ.UNITS[k].img); imgs['u_' + k] = im; im.onload = function () { M.draw(); }; });
     bindInput();
     M.resize();
   };
@@ -180,10 +180,11 @@
     // Seewege und Ozeanrouten der gewählten Region: gestrichelte Bögen mit Anker bzw. Schiff
     if (M.sel !== null && M.sel !== undefined && MZ.MAP.regions[M.sel]) {
       var A0 = centers[M.sel], W = base.width, mr = MZ.MAP.regions[M.sel];
-      var drawRoute = function (o, ocean) {
+      var drawRoute = function (o, ocean, airR) {
         var B0 = centers[o]; if (!A0 || !B0) return;
         var tg = (M.targets || []).filter(function (t) { return t.id === o; })[0];
         var col = tg ? (tg.attack ? '#ff6b78' : '#7be38a') : ocean ? '#b7a6ff' : '#7fe3ff';
+        if (airR) col = tg && tg.attack ? '#ffb84d' : '#ffe27a';
         var wrap = Math.abs(B0[0] - A0[0]) > W / 2;
         // Bei Routen über den Kartenrand: von beiden Enden aus zum Rand zeichnen (zwei Kopien, auf die Weltfläche begrenzt)
         var parts = wrap ? [[A0, [B0[0] + (B0[0] > A0[0] ? -W : W), B0[1]]], [B0, [A0[0] + (A0[0] > B0[0] ? -W : W), A0[1]]]] : [[A0, B0]];
@@ -204,13 +205,18 @@
           ctx.beginPath(); ctx.arc(ax, ay, s2 * 0.62, 0, Math.PI * 2); ctx.fillStyle = '#0b1220'; ctx.fill();
           ctx.lineWidth = 1.6 / zz; ctx.strokeStyle = col; ctx.stroke();
           ctx.font = (s2 * 0.72) + 'px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fff';
-          ctx.fillText(ocean ? '🚢' : '⚓', ax, ay + s2 * 0.03); ctx.textAlign = 'left';
+          ctx.fillText(airR ? (tg && tg.bomb ? '💣' : '✈️') : ocean ? '🚢' : '⚓', ax, ay + s2 * 0.03); ctx.textAlign = 'left';
         });
         ctx.restore();
       };
       mr.sea.forEach(function (o) { drawRoute(o, false); });
       (mr.ocean || []).forEach(function (o) { drawRoute(o, true); });
+      (M.targets || []).forEach(function (t) { if (t.air) drawRoute(t.id, false, true); });
     }
+    // Luftverlade-Hubs: kleines Flugzeug-Abzeichen
+    G.regions.forEach(function (r) { if (!r.hub) return; var c = centers[r.id]; if (!c) return; var s3 = MZ.clamp(10 / view.z, 4, 12);
+      ctx.beginPath(); ctx.arc(c[0] - s3 * 1.6, c[1] - s3 * 1.2, s3 * 0.75, 0, Math.PI * 2); ctx.fillStyle = '#0b1220'; ctx.fill(); ctx.lineWidth = 1.2 / view.z; ctx.strokeStyle = '#ffe27a'; ctx.stroke();
+      ctx.font = (s3 * 0.9) + 'px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fff'; ctx.fillText('✈️', c[0] - s3 * 1.6, c[1] - s3 * 1.15); ctx.textAlign = 'left'; });
     // Truppensteine
     var z = view.z, rad = MZ.clamp(9 / z, 4.5, 11), fogOn = p && MZ.MODES[p.mode].fog;
     G.regions.forEach(function (r) {
@@ -223,7 +229,7 @@
       ctx.beginPath(); ctx.arc(c[0], c[1], rad, 0, Math.PI * 2); ctx.closePath(); ctx.clip();
       var im = best && imgs['u_' + best];
       if (visible && im && im.complete && im.naturalWidth) ctx.drawImage(im, c[0] - rad * 1.25, c[1] - rad * 1.25, rad * 2.5, rad * 2.5);
-      else { ctx.fillStyle = '#0e1626'; ctx.fill(); if (visible && (best === 'robo' || best === 'drohne')) { ctx.font = (rad * 1.3) + 'px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(best === 'robo' ? '🤖' : '🛸', c[0], c[1]); ctx.textAlign = 'left'; } }
+      else { ctx.fillStyle = '#0e1626'; ctx.fill(); if (visible && best && MZ.UNITS[best].emoji) { ctx.font = (rad * 1.3) + 'px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fff'; ctx.fillText(MZ.UNITS[best].emoji, c[0], c[1]); ctx.textAlign = 'left'; } }
       ctx.restore();
       // Anzahl
       var txt = visible ? String(n) : '?';

@@ -28,4 +28,4 @@ MZ.MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'Augu
 MZ.dateStr = function (turn) { return MZ.MONTHS[turn % 12] + ' ' + (2027 + Math.floor(turn / 12)); };
 // Einfacher Prüfwert (FNV-1a) – z. B. für PINs; gespeichert wird nur dieser Wert
 MZ.hash = function (s) { var h = 0x811c9dc5; s = 'mz§' + s; for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); } return (h >>> 0).toString(36); };
-MZ.BUILD = 'a1ae24ec58';
+MZ.BUILD = 'fbb6227dea';

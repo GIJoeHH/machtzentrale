@@ -1,11 +1,12 @@
 /* MACHTZENTRALE – Service Worker für den Offline-Betrieb (automatisch erzeugt von web/deploy.sh, nicht von Hand ändern) */
-const VERSION = 'a1ae24ec58';
+const VERSION = 'fbb6227dea';
 const CACHE = 'mz-' + VERSION;
 const MEDIA_CACHE = 'mz-media';
 const CORE = [
   './',
   './index.html',
   './js/ai.js',
+  './js/air.js',
   './js/combat.js',
   './js/data.js',
   './js/desk.js',

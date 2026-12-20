@@ -219,6 +219,7 @@
     var h = '<div class="side-head">' + UI.flag(r.owner) + '<div><h3>' + esc(MZ.regName(rid)) + '</h3><small>' + esc(MZ.natName(r.owner)) + (MZ.nat(r.owner).capital === rid ? ' · ★ Hauptstadt' : '') + (r.owner !== r.nat ? ' · besetzt (urspr. ' + esc(MZ.natShort(r.nat)) + ')' : '') + '</small></div><button class="xbtn" data-act="desel">✕</button></div>';
     h += '<div class="kv"><span>Gelände</span><b>' + ({ flach: 'Flachland', wald: 'Wald', berg: 'Gebirge', wueste: 'Wüste', schnee: 'Eis & Schnee' }[m.terrain] || m.terrain) + (m.coast ? ' · Küste' : '') + '</b></div>';
     h += '<div class="kv"><span>Wirtschaft</span><b>' + MZ.fmt(E.regionIncome(r)) + '/Monat' + (r.dev ? ' · Ausbau ' + r.dev + '/5' : '') + '</b></div>';
+    if (r.hub) h += '<div class="kv"><span>Flugfeld</span><b>✈️ Luftverlade-Hub</b></div>';
     if (r.unrest > 0) h += '<div class="kv warn"><span>Unruhe</span><b>' + Math.round(r.unrest) + ' %</b></div>';
     h += '<h4>Truppen</h4>' + (visible ? unitList(r.units) : '<div class="muted">🌫️ Unbekannt – schick Spione oder rücke näher heran.</div>');
     if (own) {
@@ -227,11 +228,15 @@
         '<button class="btn primary" data-act="move"' + (movableCnt ? '' : ' disabled') + '>🚚 Verlegen / Angreifen</button>' +
         '<button class="btn" data-act="recruit">🪖 Truppen ausheben</button>' +
         (p.gphase ? '' : '<button class="btn" data-act="develop">🏗️ Ausbauen <small>' + MZ.fmt(E.developCost(r)) + ' · 1 AP</small></button>') +
+        (E.movable(r, 'bomber') > 0 ? '<button class="btn" data-act="bomb">💣 Bombardieren <small>' + E.movable(r, 'bomber') + ' Bomber</small></button>' : '') +
+        (!r.hub && !p.gphase ? '<button class="btn" data-act="hub">✈️ Luftverlade-Hub bauen <small>' + MZ.fmt(MZ.Air.hubCost(p)) + ' · 1 AP</small></button>' : '') +
         (r.unrest > 0 ? '<button class="btn" data-act="pacify">🕊️ Beruhigen <small>' + MZ.fmt(E.actionCost(p, 3)) + ' · 1 AP</small></button>' : '') + '</div>';
+      if (mode && mode.kind === 'bomb') h += '<p class="hint">💣 Tippe ein <b class="r">rotes</b> Ziel an (bis ' + MZ.Air.bombRange(rid) + ' Regionen weit). Flugabwehr und Jäger schießen Bomber ab.</p>';
       if (mode && mode.kind === 'move') {
         var tg = MZ.MapUI.targets || [], hasAtt = tg.some(function (t) { return t.attack; }), hasMove = tg.some(function (t) { return !t.attack; });
         h += '<p class="hint">👉 ' + (hasMove ? 'Tippe ein <b class="g">grünes</b> Feld (➜) zum Verlegen' : '') + (hasMove && hasAtt ? ' oder ein ' : hasAtt ? 'Tippe ein ' : '') + (hasAtt ? '<b class="r">rotes</b> Feld (⚔️) zum Angreifen' : '') + '.' +
-          (hasAtt ? '' : '<br><small>Angreifen geht nur gegen Länder, denen du in der <b>Diplomatie</b> den Krieg erklärt hast.</small>') + '</p>';
+          (hasAtt ? '' : '<br><small>Angreifen geht nur gegen Länder, denen du in der <b>Diplomatie</b> den Krieg erklärt hast.</small>') +
+          (tg.some(function (t) { return t.air; }) ? '<br><small>✈️ Gelbe Linien: Ziele per Luftlandung – nur Flieger und Fallschirmjäger.</small>' : '') + '</p>';
       }
     } else {
       var rel = MZ.rel(p.nat, r.owner), hp = MZ.playerOfNat(r.owner);
@@ -288,6 +293,8 @@
     if (act === 'recruit') { Game.recruit(rid); return; }
     if (act === 'develop') { show(E.develop(p, rid)); return; }
     if (act === 'pacify') { show(E.pacify(p, rid)); return; }
+    if (act === 'hub') { show(MZ.Air.buildHub(p, rid)); return; }
+    if (act === 'bomb') { startBomb(rid); return; }
     if (act === 'diplo') { Game.room('diplo', nat); return; }
     if (act === 'spy') { Game.room('geheim', nat); return; }
   }
@@ -298,6 +305,10 @@
   // ---------- Karte antippen ----------
   function onMapClick(rid) {
     var p = P();
+    if (mode && mode.kind === 'bomb' && rid !== null) {
+      var bt = (MZ.MapUI.targets || []).filter(function (x) { return x.id === rid; })[0];
+      if (bt) { Game.bombDialog(mode.from, rid); return; }
+    }
     if (mode && mode.kind === 'move' && rid !== null) {
       var t = (MZ.MapUI.targets || []).filter(function (x) { return x.id === rid; })[0];
       if (t) { Game.moveDialog(mode.from, rid); return; }
@@ -330,15 +341,48 @@
       if (MZ.atWar(p.nat, r.owner)) return { id: o, attack: true };
       return null;
     }).filter(Boolean);
+    targets = targets.concat(MZ.Air.targets(p, rid));
     if (!targets.length) { UI.toast('Von hier aus gibt es kein Ziel. Für einen Angriff musst du erst den Krieg erklären.', 'warn'); return; }
     mode = { kind: 'move', from: rid };
     MZ.MapUI.targets = targets;
     Game.refresh();
   }
+  function startBomb(rid) {
+    var p = P(), targets = MZ.Air.bombTargets(p, rid);
+    if (!targets.length) { UI.toast('Kein Ziel in Reichweite. Bomben gehen nur auf Länder, mit denen du im Krieg bist.', 'warn'); return; }
+    mode = { kind: 'bomb', from: rid };
+    MZ.MapUI.targets = targets;
+    Game.refresh();
+  }
+  Game.bombDialog = function (from, to) {
+    var p = P(), a = MZ.reg(from), b = MZ.reg(to), max = E.movable(a, 'bomber'), n = max;
+    var visible = !MZ.MODES[p.mode].fog || MZ.MapUI.seen(p, b);
+    function body() {
+      return '<p>💣 Bombenangriff auf <b>' + esc(MZ.regName(to)) + '</b> (' + esc(MZ.natName(b.owner)) + ')</p>' +
+        '<div class="armies"><div><h4>Am Boden</h4>' + (visible ? unitList(b.units) : '<div class="muted">🌫️ unbekannt</div>') + '</div><div><h4>Abwehr</h4>' +
+        (visible ? ((b.units.flak || 0) + (b.units.jet || 0) + (b.units.drohne || 0) ? '<b class="warn">Flugabwehr / Jäger vorhanden</b>' : '<b class="good">Keine Luftabwehr</b>') : '<span class="muted">unbekannt</span>') + '</div></div>' +
+        '<div class="picker"><div class="pick-row">' + UI.unitImg('bomber') + '<span>Bomber</span><button class="btn small" data-d="-1">−</button><b>' + n + ' / ' + max + '</b><button class="btn small" data-d="1">+</button></div></div>' +
+        '<p class="muted small">Bomber zerstören Truppen, erobern aber nichts. Danach sind sie für diesen Monat erschöpft.</p>';
+    }
+    var m = UI.modal({ title: '💣 Bombardieren', body: body(), buttons: [{ label: 'Abbrechen' }, { label: 'Bomben abwerfen!', cls: 'primary', onClick: function () {
+      var res = MZ.Air.bomb(p, from, to, n);
+      if (!res.ok) { UI.toast(esc(res.msg), 'bad'); return true; }
+      mode = null; MZ.MapUI.targets = null; MZ.MapUI.dirty(); Game.refresh(); MZ.Save.autosave();
+      setTimeout(function () {
+        UI.modal({ cls: 'evresult', body: '<div class="br-fx" style="background-image:url(' + UI.img('fx/fx_explosion') + ')"></div><h1>💣 ' + (MZ.ucount(res.killed) ? 'Treffer!' : 'Daneben') + '</h1><p>' + esc(res.msg) + '</p>' +
+          '<div class="armies"><div><h4>Zerstört</h4>' + unitList(res.killed) + '</div><div><h4>Abgeschossen</h4>' + (res.lost ? unitList({ bomber: res.lost }) : '<div class="muted">– keine –</div>') + '</div></div>',
+          buttons: [{ label: 'Weiter', cls: 'primary' }] });
+      }, 30);
+      return false;
+    } }] });
+    function bind() { $$('[data-d]', m.box).forEach(function (btn) { btn.onclick = function () { n = MZ.clamp(n + (+btn.dataset.d), 1, max); $('.modal-body', m.box).innerHTML = body(); bind(); }; }); }
+    bind();
+  };
   Game.moveDialog = function (from, to) {
     var p = P(), a = MZ.reg(from), b = MZ.reg(to), attack = b.owner !== p.nat, sea = MZ.isSeaLink(from, to);
     var sel = {};
-    var types = MZ.UNIT_ORDER.filter(function (k) { return E.movable(a, k) > 0 && !MZ.UNITS[k].orbit; });
+    var airMove = !MZ.linked(from, to);
+    var types = MZ.UNIT_ORDER.filter(function (k) { return E.movable(a, k) > 0 && !MZ.UNITS[k].orbit && (!airMove || MZ.Air.airborne(k)); });
     types.forEach(function (k) { sel[k] = E.movable(a, k); });
     // eine Infanterie bleibt zur Bewachung zurück, wenn möglich
     if (sel.inf && MZ.ucount(a.units) === MZ.ucount(sel) && MZ.ucount(sel) > 1) sel.inf--;
@@ -346,7 +390,7 @@
     function body() {
       var est = attack && visible ? MZ.Battle.estimate(sel, b.units, MZ.MAP.regions[to].terrain) : null;
       var chance = est === null ? (attack ? '<span class="muted">Gegnerstärke unbekannt</span>' : '') : est > 1.6 ? '<b class="good">Sehr gute Chancen</b>' : est > 1.1 ? '<b class="good">Gute Chancen</b>' : est > 0.8 ? '<b class="warn">Ausgeglichen</b>' : '<b class="bad">Schlechte Chancen</b>';
-      return '<p>' + (attack ? '⚔️ Angriff auf <b>' + esc(MZ.regName(to)) + '</b> (' + esc(MZ.natName(b.owner)) + ')' : '🚚 Verlegen nach <b>' + esc(MZ.regName(to)) + '</b>') + (MZ.isOceanLink(from, to) ? ' – 🚢 über den Ozean (nur mit Fregatte in der Truppe)' : sea ? ' – über das Meer' : '') + '</p>' +
+      return '<p>' + (attack ? '⚔️ Angriff auf <b>' + esc(MZ.regName(to)) + '</b> (' + esc(MZ.natName(b.owner)) + ')' : '🚚 Verlegen nach <b>' + esc(MZ.regName(to)) + '</b>') + (airMove ? ' – ✈️ ' + (attack ? 'Luftlandung' : 'Luftbrücke') + ' (nur Flieger und Fallschirmjäger)' : '') + (MZ.isOceanLink(from, to) ? ' – 🚢 über den Ozean (nur mit Fregatte in der Truppe)' : sea ? ' – über das Meer' : '') + '</p>' +
         (attack ? '<div class="armies"><div><h4>Verteidiger</h4>' + (visible ? unitList(b.units) : '<div class="muted">🌫️ unbekannt</div>') + '</div><div><h4>Einschätzung</h4>' + chance + '</div></div>' : '') +
         '<div class="picker">' + types.map(function (k) { return '<div class="pick-row">' + UI.unitImg(k) + '<span>' + MZ.UNITS[k].name + '</span><button class="btn small" data-d="-1" data-k="' + k + '">−</button><b>' + (sel[k] || 0) + ' / ' + E.movable(a, k) + '</b><button class="btn small" data-d="1" data-k="' + k + '">+</button><button class="btn small" data-d="99" data-k="' + k + '">alle</button></div>'; }).join('') + '</div>';
     }

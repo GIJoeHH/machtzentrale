@@ -13,7 +13,7 @@
       OCEAN.forEach(function (o) { var a = byName[o[0]], b = byName[o[1]]; if (!a || !b) return; if (a.ocean.indexOf(b.id) < 0) a.ocean.push(b.id); if (b.ocean.indexOf(a.id) < 0) b.ocean.push(a.id); });
     }
     // Spielbalance: Frostanien (Russland) stärker, Großmauer (China) schwächer als in den Rohdaten
-    var BAL = { rus: { bip: 45, mil: 85 }, chn: { bip: 110, mil: 70 } };
+    var BAL = { rus: { bip: 45, mil: 70 }, chn: { bip: 110, mil: 90 } };
     if (MZ.MAP) MZ.MAP.nations.forEach(function (n) { if (BAL[n.id]) { n.bip = BAL[n.id].bip; n.mil = BAL[n.id].mil; } });
   })();
   var E = MZ.E = {};
@@ -294,7 +294,7 @@
     if (r.owner !== p.nat) return fail('Truppen kannst du nur in eigenen Regionen ausheben.');
     if (r.unrest > 50) return fail('In ' + MZ.regName(rid) + ' herrschen Unruhen – hier meldet sich niemand freiwillig.');
     if (d.tech && !E.hasTech(p, d.tech)) return fail(d.name + ' muss erst erforscht werden.');
-    if (d.sea && !MZ.MAP.regions[rid].coast) return fail('Fregatten brauchen eine Küste.');
+    if (d.sea && !MZ.MAP.regions[rid].coast) return fail(MZ.UNITS[type].name + ' braucht eine Küste.');
     var cost = E.unitCost(p, type) * n;
     var e = pay(p, cost); if (e) return fail(e);
     var o = {}; o[type] = n; MZ.addUnits(r.units, o);
@@ -306,10 +306,12 @@
   E.move = function (p, from, to, units) {
     var a = MZ.reg(from), b = MZ.reg(to);
     if (a.owner !== p.nat) return fail('Nicht deine Truppen.');
-    if (!MZ.linked(from, to)) return fail('Diese Regionen grenzen nicht aneinander.');
+    var air = !MZ.linked(from, to);
+    if (air && !(MZ.Air && MZ.Air.inRange(p, from, to))) return fail('Diese Regionen grenzen nicht aneinander.');
     var cnt = 0;
     for (var k in units) { if (units[k] > E.movable(a, k)) return fail('So viele ' + MZ.UNITS[k].name + ' können sich nicht mehr bewegen.'); if (MZ.UNITS[k].orbit && b.owner !== p.nat) return fail('Der Weltraumlaser bleibt im Orbit – er hilft nur bei Verteidigung.'); cnt += units[k]; }
     if (!cnt) return fail('Keine Truppen ausgewählt.');
+    if (air && !MZ.Air.allAirborne(units)) return fail('Per Luftlandung fliegen nur Flugzeuge, Hubschrauber, Drohnen und Fallschirmjäger.');
     if (MZ.isOceanLink(from, to) && !MZ.hasShip(units)) return fail('Über den Ozean geht es nur mit Schiff: Nimm mindestens eine Fregatte mit.');
     if (b.owner === p.nat) {
       MZ.addUnits(a.units, units, -1); MZ.addUnits(b.units, units); MZ.addUnits(b.moved, units);

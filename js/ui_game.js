@@ -293,7 +293,8 @@
     if (act === 'recruit') { Game.recruit(rid); return; }
     if (act === 'develop') { show(E.develop(p, rid)); return; }
     if (act === 'pacify') { show(E.pacify(p, rid)); return; }
-    if (act === 'hub') { show(MZ.Air.buildHub(p, rid)); return; }
+    if (act === 'hub') { var hr = MZ.Air.buildHub(p, rid); if (!hr.ok) { show(hr); return; } MZ.MapUI.dirty(); Game.refresh();
+      UI.modal({ cls: 'evresult', body: '<div class="ev-img" style="background-image:url(' + UI.img('events/ev_luftbruecke') + ')"></div><h2>✈️ Luftverlade-Hub fertig!</h2><p>' + esc(hr.msg) + '</p>', buttons: [{ label: 'Weiter', cls: 'primary' }] }); return; }
     if (act === 'bomb') { startBomb(rid); return; }
     if (act === 'diplo') { Game.room('diplo', nat); return; }
     if (act === 'spy') { Game.room('geheim', nat); return; }
@@ -584,11 +585,11 @@
     var h = roomHead(MZ.Desk.IMG.desk, '🗄️ Schreibtisch') + '<p class="muted">Hier erledigst du alles Persönliche. Noch <b>' + p.ap + ' AP</b> in diesem Monat.</p><div class="desk-grid">';
     // Pressekonferenz
     var pe = D.pressCheck(p);
-    h += '<section class="desk-box"><h3>🎤 Pressekonferenz</h3><p>Stell dich den Fragen der Journalisten. Gute Antworten bringen Beliebtheit, schlechte gehen um die Welt.</p>' +
+    h += '<section class="desk-box"><div class="desk-pic" style="background-image:url(' + UI.img('events/' + D.IMG.presse) + ')"></div><h3>🎤 Pressekonferenz</h3><p>Stell dich den Fragen der Journalisten. Gute Antworten bringen Beliebtheit, schlechte gehen um die Welt.</p>' +
       '<button class="btn primary' + (pe ? ' dis' : '') + '" id="dk-press"' + (pe ? ' title="' + esc(pe) + '"' : '') + '>Pressekonferenz geben <small>1 AP</small></button>' + (pe ? '<p class="muted small">' + esc(pe) + '</p>' : '') + '</section>';
     // Sicherheit
     var ge = D.guardCheck(p), nxt = D.GUARD[g + 1];
-    h += '<section class="desk-box"><h3>🛡️ Sicherheit</h3><div class="threat"><span>Attentatsgefahr: <b>' + lvlT + '</b></span>' + UI.bar(t * 100, 25, t < 0.03 ? '#5fd068' : t < 0.07 ? '#d9a441' : '#e8475c') + '</div>' +
+    h += '<section class="desk-box"><div class="desk-pic" style="background-image:url(' + UI.img('bg/leibgarde') + ')"></div><h3>🛡️ Sicherheit</h3><div class="threat"><span>Attentatsgefahr: <b>' + lvlT + '</b></span>' + UI.bar(t * 100, 25, t < 0.03 ? '#5fd068' : t < 0.07 ? '#d9a441' : '#e8475c') + '</div>' +
       '<p class="small muted">Kriege, ein unzufriedenes Volk ' + (p.mode !== 'junior' ? 'und eine verärgerte Elite ' : '') + 'erhöhen die Gefahr.</p>' +
       '<div class="guard-steps">' + D.GUARD.map(function (x, i) { return '<span class="' + (i <= g ? 'on' : '') + '" title="' + esc(x.desc) + '">' + (['🚪', '👮', '🚓', '🏰'][i] + ' ' + i) + '</span>'; }).join('') + '</div>' +
       '<p><b>' + esc(D.GUARD[g].name) + '</b> – ' + esc(D.GUARD[g].desc) + '</p>' +

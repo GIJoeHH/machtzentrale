@@ -12,6 +12,9 @@
       var byName = {}; MZ.MAP.regions.forEach(function (r) { r.ocean = r.ocean || []; byName[r.name] = r; });
       OCEAN.forEach(function (o) { var a = byName[o[0]], b = byName[o[1]]; if (!a || !b) return; if (a.ocean.indexOf(b.id) < 0) a.ocean.push(b.id); if (b.ocean.indexOf(a.id) < 0) b.ocean.push(a.id); });
     }
+    // Porträts der Staatschefs (Nachlieferung)
+    var LIMG = { can: 'ld_ahorn', mex: 'ld_tacolon', bra: 'ld_samba', ita: 'ld_pizza', ibe: 'ld_siesta', nor: 'ld_fjord', jpn: 'ld_pixel', ind: 'ld_bolly', aus: 'ld_kaenguru', kor: 'ld_kimchi' };
+    if (MZ.MAP) MZ.MAP.nations.forEach(function (n) { if (LIMG[n.id]) n.img = LIMG[n.id]; });
     // Spielbalance: Frostanien (Russland) stärker, Großmauer (China) schwächer als in den Rohdaten
     var BAL = { rus: { bip: 45, mil: 70 }, chn: { bip: 110, mil: 90 } };
     if (MZ.MAP) MZ.MAP.nations.forEach(function (n) { if (BAL[n.id]) { n.bip = BAL[n.id].bip; n.mil = BAL[n.id].mil; } });

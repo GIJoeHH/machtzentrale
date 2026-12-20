@@ -392,3 +392,4 @@ table.world tr.me { background: rgba(217,164,65,.15); }
 .desk-box .threat { display: flex; flex-direction: column; gap: 4px; }
 .desk-box .threat .bar { width: 100%; }
 .pick-row span.ustone, .uchip span.ustone { flex: none; }
+.desk-pic { height: 110px; margin: -12px -14px 10px; border-radius: 12px 12px 0 0; background-size: cover; background-position: center; }

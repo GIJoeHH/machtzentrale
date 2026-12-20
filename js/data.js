@@ -10,9 +10,9 @@ MZ.UNITS = {
   jet:    { name: 'Kampfjet',          hp: 10, atk: 6, def: 4, mv: 6, rng: 1, cost: 18, air: true, img: 'jet', desc: 'Sehr schnell, greift alles an.' },
   spez:   { name: 'Spezialeinheit',    hp: 8,  atk: 6, def: 3, mv: 3, rng: 1, cost: 10, img: 'spez',   desc: 'Getarnt in Wald und Stadt, ignoriert Gelände.' },
   marine: { name: 'Fregatte',          hp: 16, atk: 6, def: 5, mv: 2, rng: 3, cost: 16, sea: true, img: 'marine', desc: 'Nur auf Wasser. Beschießt die Küste.' },
-  bomber: { name: 'Bomber',            hp: 12, atk: 9, def: 3, mv: 4, rng: 2, cost: 24, air: true, img: 'bomber', noimg: true, emoji: '🛩️', desc: 'Bombardiert Ziele bis 3 Regionen weit (vom Luftverlade-Hub 5).' },
-  fallschirm: { name: 'Fallschirmjäger', hp: 9, atk: 5, def: 3, mv: 3, rng: 1, cost: 9, para: true, img: 'fallschirm', noimg: true, emoji: '🪂', desc: 'Springt vom Luftverlade-Hub bis zu 3 Regionen weit ab.' },
-  traeger: { name: 'Flugzeugträger',   hp: 26, atk: 7, def: 7, mv: 2, rng: 3, cost: 40, sea: true, img: 'traeger', noimg: true, emoji: '🛳️', desc: 'Schwimmender Hub an der Küste. Bringt Truppen über den Ozean.' },
+  bomber: { name: 'Bomber',            hp: 12, atk: 9, def: 3, mv: 4, rng: 2, cost: 24, air: true, img: 'bomber', emoji: '🛩️', desc: 'Bombardiert Ziele bis 3 Regionen weit (vom Luftverlade-Hub 5).' },
+  fallschirm: { name: 'Fallschirmjäger', hp: 9, atk: 5, def: 3, mv: 3, rng: 1, cost: 9, para: true, img: 'fallschirm', emoji: '🪂', desc: 'Springt vom Luftverlade-Hub bis zu 3 Regionen weit ab.' },
+  traeger: { name: 'Flugzeugträger',   hp: 26, atk: 7, def: 7, mv: 2, rng: 3, cost: 40, sea: true, img: 'traeger', emoji: '🛳️', desc: 'Schwimmender Hub an der Küste. Bringt Truppen über den Ozean.' },
   robo:   { name: 'Roboterarmee',      hp: 22, atk: 8, def: 7, mv: 2, rng: 1, cost: 26, img: 'robo', tech: 'robo', desc: 'Zukunftstechnik: fast unzerstörbar.' },
   drohne: { name: 'Riesendrohne',      hp: 12, atk: 9, def: 4, mv: 5, rng: 2, cost: 28, air: true, img: 'drohne', tech: 'drohne', desc: 'Fliegt weit und trifft aus der Ferne.' },
   laser:  { name: 'Weltraumlaser',     hp: 30, atk: 12, def: 9, mv: 0, rng: 99, cost: 60, img: 'laser', tech: 'laser', orbit: true, desc: 'Kreist im All und trifft jedes Feld.' }

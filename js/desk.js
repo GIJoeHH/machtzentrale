@@ -2,7 +2,7 @@
 (function () {
   var E = MZ.E, D = MZ.Desk = {};
   // Bilder – vorerst vorhandene Platzhalter; neue Bilder (schreibtisch, ev_presse, ev_attentat, ev_spezialeinsatz) hier eintragen
-  D.IMG = { desk: 'buero_kanzler', presse: '../bg/presse', attentat: 'ev_aufstand', einsatz: 'ev_spion' };
+  D.IMG = { desk: 'schreibtisch', presse: 'ev_presse', attentat: 'ev_attentat', einsatz: 'ev_spezialeinsatz' };
   function ok(m, x) { var o = { ok: true, msg: m }; if (x) for (var k in x) o[k] = x[k]; return o; }
   function fail(m) { return { ok: false, msg: m }; }
   function needAP(p) { return p.ap < 1 ? 'Keine Aktionspunkte mehr in diesem Monat.' : null; }

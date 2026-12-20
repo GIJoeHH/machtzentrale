@@ -59,6 +59,7 @@
     else if (card.type === 'battle') Game.battleCard(p, card, done);
     else if (card.type === 'election') Game.electionCard(p, card, done);
     else if (card.type === 'proposal') Game.proposalCard(p, card, done);
+    else if (card.type === 'attentat') Game.attentatCard(p, card, done);
     else done();
   };
   Game.afterOut = function () {
@@ -95,6 +96,22 @@
         var res = E.resolveCard(p, card, i);
         UI.modal({ cls: 'evresult', body: '<p>' + esc(res) + '</p>' + valuesMini(p), buttons: [{ label: 'Weiter', cls: 'primary' }], onClose: function () { done(); } });
       } }; }) });
+  };
+  // Attentat auf den Spieler
+  Game.attentatCard = function (p, card, done) {
+    var D = MZ.Desk;
+    if (!card.applied) { D.applyAttentat(p, card); card.applied = true; MZ.Save.autosave(); }
+    var out = card.outcome, txt = junior() ? D.ATT_TEXT_JUNIOR : D.ATT_TEXT[out];
+    var body = '<div class="ev-img" style="background-image:url(' + UI.img('events/' + D.IMG.attentat) + ')"><span class="ev-date">' + MZ.dateStr(MZ.G.turn) + '</span></div>' +
+      '<div class="ev-main"><div class="ev-who">' + UI.ministerFace(p, 'geheim', out === 'vereitelt' ? 0 : 3, 'md') + '<div><small>Geheimdienst</small><b>' + esc(MZ.minName(p, 'geheim')) + '</b></div></div>' +
+      '<h2>' + (out === 'tot' ? '⚰️ Attentat!' : out === 'verletzt' ? '🚑 Anschlag auf dich!' : '🛡️ Attentat vereitelt!') + '</h2><p class="ev-text">' + esc(txt) + '</p>' +
+      (out === 'verletzt' ? '<p class="warn small">Du hast diesen Monat 2 Aktionspunkte weniger.</p>' : '') +
+      (out !== 'tot' ? '<p class="muted small">Leibgarde: ' + esc(D.GUARD[D.guard(p)].name) + ' – ausbauen kannst du sie am 🗄️ Schreibtisch.</p>' : '') + '</div>';
+    if (out === 'tot') { UI.modal({ cls: 'evcard', noClose: true, body: body, buttons: [{ label: 'Weiter', cls: 'primary', onClick: function () { done(); } }] }); return; }
+    UI.modal({ cls: 'evcard', noClose: true, body: body, buttons: D.ATT_REACT.map(function (r) { return { label: r.l + '<small>' + r.d + '</small>', cls: 'opt', onClick: function () {
+      var res = r.run(p, card.by);
+      UI.modal({ cls: 'evresult', body: '<p>' + esc(res) + '</p>' + valuesMini(p), buttons: [{ label: 'Weiter', cls: 'primary' }], onClose: function () { done(); } });
+    } }; }) });
   };
   // Kleine Vorschau der Folgen (nur Junior)
   function hint(o) {
@@ -515,6 +532,55 @@
   };
   ROOMS.forschung.bind = function (box, p, arg, rerender) {
     $$('[data-t]', box).forEach(function (b) { b.onclick = function () { p.research.cur = b.dataset.t; UI.toast('Die Labore arbeiten jetzt an: ' + MZ.TECHS[b.dataset.t].name + '. Bisherige Punkte bleiben erhalten.', 'good'); rerender(); }; });
+  };
+  // ---------- Schreibtisch: alles Persönliche ----------
+  ROOMS.desk = function (p, nat) {
+    var D = MZ.Desk, t = D.threat(p), g = D.guard(p), lvlT = D.threatLabel(t);
+    var targets = D.opTargets(p); if (!nat || targets.indexOf(nat) < 0) nat = targets[0];
+    var h = roomHead(MZ.Desk.IMG.desk, '🗄️ Schreibtisch') + '<p class="muted">Hier erledigst du alles Persönliche. Noch <b>' + p.ap + ' AP</b> in diesem Monat.</p><div class="desk-grid">';
+    // Pressekonferenz
+    var pe = D.pressCheck(p);
+    h += '<section class="desk-box"><h3>🎤 Pressekonferenz</h3><p>Stell dich den Fragen der Journalisten. Gute Antworten bringen Beliebtheit, schlechte gehen um die Welt.</p>' +
+      '<button class="btn primary' + (pe ? ' dis' : '') + '" id="dk-press"' + (pe ? ' title="' + esc(pe) + '"' : '') + '>Pressekonferenz geben <small>1 AP</small></button>' + (pe ? '<p class="muted small">' + esc(pe) + '</p>' : '') + '</section>';
+    // Sicherheit
+    var ge = D.guardCheck(p), nxt = D.GUARD[g + 1];
+    h += '<section class="desk-box"><h3>🛡️ Sicherheit</h3><div class="threat"><span>Attentatsgefahr: <b>' + lvlT + '</b></span>' + UI.bar(t * 100, 25, t < 0.03 ? '#5fd068' : t < 0.07 ? '#d9a441' : '#e8475c') + '</div>' +
+      '<p class="small muted">Kriege, ein unzufriedenes Volk ' + (p.mode !== 'junior' ? 'und eine verärgerte Elite ' : '') + 'erhöhen die Gefahr.</p>' +
+      '<div class="guard-steps">' + D.GUARD.map(function (x, i) { return '<span class="' + (i <= g ? 'on' : '') + '" title="' + esc(x.desc) + '">' + (['🚪', '👮', '🚓', '🏰'][i] + ' ' + i) + '</span>'; }).join('') + '</div>' +
+      '<p><b>' + esc(D.GUARD[g].name) + '</b> – ' + esc(D.GUARD[g].desc) + '</p>' +
+      (nxt ? '<button class="btn' + (ge ? ' dis' : '') + '" id="dk-guard"' + (ge ? ' title="' + esc(ge) + '"' : '') + '>Ausbauen: ' + esc(nxt.name) + ' <small>' + MZ.fmt(D.guardCost(p)) + ' · 1 AP</small></button>' : '<p class="good small">Höchste Stufe erreicht.</p>') + '</section>';
+    // Spezialeinsätze
+    var avail = D.spezAvail(p);
+    h += '<section class="desk-box wide"><h3>🥷 Spezialeinsätze</h3><p>Einsatzbereite Spezialeinheiten: <b>' + avail + '</b> <small class="muted">(ausheben über „Truppen ausheben“ in einer deiner Regionen)</small></p>';
+    if (targets.length) h += '<div class="seg desk-targets">' + targets.map(function (n) { return '<button class="' + (n === nat ? 'on' : '') + '" data-nat="' + n + '">' + UI.flag(n) + ' ' + esc(MZ.natName(n)) + '</button>'; }).join('') + '</div>';
+    else h += '<p class="muted small">Einsätze gegen andere Länder gehen nur im Krieg. Die Geiselbefreiung geht immer.</p>';
+    h += '<div class="actlist">' + Object.keys(D.OPS).map(function (k) {
+      var o = D.OPS[k]; if (p.mode === 'junior' && !o.junior) return '';
+      var tn = o.noTarget ? null : nat, err = D.opCheck(p, k, tn);
+      return '<button class="act' + (err ? ' dis' : '') + '" data-op="' + k + '"' + (err ? ' title="' + esc(err) + '"' : '') + '><span class="ai">' + o.icon + '</span><b>' + o.name + '</b><small>' + o.desc + '</small><em>' +
+        o.spez + ' Spezialeinheiten · 1 AP' + (err ? '' : ' · Chance ' + Math.round(D.opChance(p, k, tn) * 100) + ' %') + '</em></button>';
+    }).join('') + '</div></section></div>';
+    return h;
+  };
+  ROOMS.desk.bind = function (box, p, nat, rerender, m) {
+    var D = MZ.Desk;
+    var cur = ($('.desk-targets .on', box) || {}).dataset; nat = cur ? cur.nat : nat;
+    $$('[data-nat]', box).forEach(function (b) { b.onclick = function () { rerender(b.dataset.nat); }; });
+    var pb = $('#dk-press', box); if (pb) pb.onclick = function () {
+      var res = D.startPress(p); if (!res.ok) { UI.toast(esc(res.msg), 'bad'); return; }
+      Game.refresh(); Game.eventCard(p, res.card, function () { MZ.Save.autosave(); Game.refresh(); rerender(); });
+    };
+    var gb = $('#dk-guard', box); if (gb) gb.onclick = function () { var res = D.upgradeGuard(p); UI.toast(esc(res.msg), res.ok ? 'good' : 'bad'); Game.refresh(); rerender(); };
+    $$('[data-op]', box).forEach(function (b) { b.onclick = function () {
+      var k = b.dataset.op, o = D.OPS[k], tn = o.noTarget ? null : nat, err = D.opCheck(p, k, tn);
+      if (err) { UI.toast(esc(err), 'bad'); return; }
+      UI.confirm(o.icon + ' ' + o.name, (tn ? 'Ziel: ' + esc(MZ.natName(tn)) + '. ' : '') + 'Erfolgschance etwa ' + Math.round(D.opChance(p, k, tn) * 100) + ' %. Scheitert der Einsatz, verlierst du Spezialeinheiten.', 'Einsatz starten', function () {
+        var res = D.runOp(p, k, tn);
+        MZ.MapUI.dirty(); Game.refresh(); MZ.Save.autosave();
+        UI.modal({ cls: 'evresult', body: '<div class="ev-img" style="background-image:url(' + UI.img('events/' + D.IMG.einsatz) + ')"></div><h2>' + (res.success ? '✅ Erfolg!' : '❌ Gescheitert') + '</h2><p>' + esc(res.msg) + '</p>',
+          buttons: [{ label: 'Weiter', cls: 'primary' }], onClose: function () { rerender(nat); } });
+      });
+    }; });
   };
   ROOMS.news = function (p) {
     return roomHead('presse', '📰 Nachrichten') + '<ul class="newslist">' + (p.news.length ? p.news.slice().reverse().map(function (n) { return '<li class="' + n.kind + '"><small>' + MZ.dateStr(n.t) + '</small> ' + esc(n.text) + '</li>'; }).join('') : '<li>Noch keine Meldungen.</li>') + '</ul>';

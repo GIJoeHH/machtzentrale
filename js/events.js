@@ -179,6 +179,7 @@
     var out = [];
     var pool = EV.LIST.filter(function (e) {
       if (e.modes && e.modes.indexOf(p.mode) < 0) return false;
+      if (e.press) return false;
       if (p.gphase && !(e.id.indexOf('g_') === 0 || ['spion', 'parade', 'mobil', 'meteor', 'wm', 'forschung'].indexOf(e.id) >= 0)) return false;
       if (!p.gphase && e.id.indexOf('g_') === 0) return false;
       if (e.cond && !e.cond(p)) return false;

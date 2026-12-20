@@ -355,9 +355,11 @@ table.world tr.me { background: rgba(217,164,65,.15); }
   .stat.money small { display: none; }
   .stat.ap i { width: 9px; height: 9px; }
   #btn-menu { padding: 6px 10px; }
-  #dock { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; overflow: visible; }
-  #dock button { min-width: 0; padding: 4px 2px; }
-  #dock button.end { min-width: 0; }
+  #dock { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; overflow: visible; }
+  #dock button { min-width: 0; padding: 4px 1px; }
+  #dock button span { font-size: .72em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  #dock button i { font-size: 1.3em; }
+  #dock button.end { min-width: 0; grid-column: span 2; }
   .armies { grid-template-columns: 1fr; }
 }
 
@@ -373,3 +375,19 @@ table.world tr.me { background: rgba(217,164,65,.15); }
 .capit h1 { color: var(--gold); }
 .capit .capit-win { display: flex; justify-content: center; }
 @media (max-width: 600px) { .br-faces { gap: 8px; } .br-faces .face.lg { width: 76px; height: 76px; } }
+
+/* Schreibtisch */
+.desk-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.desk-box { background: rgba(255,255,255,.04); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+.desk-box.wide { grid-column: 1 / -1; }
+.desk-box h3 { margin: 0 0 6px; }
+.desk-box p { margin: 4px 0 8px; }
+.desk-box .btn small { opacity: .75; margin-left: 6px; }
+.btn.dis { opacity: .45; }
+.guard-steps { display: flex; gap: 6px; margin: 6px 0; }
+.guard-steps span { padding: 3px 8px; border-radius: 8px; border: 1px solid var(--line); opacity: .45; font-size: .9em; }
+.guard-steps span.on { opacity: 1; border-color: var(--gold); background: rgba(217,164,65,.12); }
+.desk-targets { flex-wrap: wrap; margin-bottom: 8px; }
+@media (max-width: 700px) { .desk-grid { grid-template-columns: 1fr; } }
+.desk-box .threat { display: flex; flex-direction: column; gap: 4px; }
+.desk-box .threat .bar { width: 100%; }

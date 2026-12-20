@@ -45,6 +45,7 @@
       '<p><b>Jeder Zug ist ein Monat.</b> Zu Beginn landen Ereigniskarten auf deinem Tisch – du entscheidest. Danach hast du <b>4 Aktionspunkte</b> für Innenpolitik, Diplomatie, Geheimdienst und Ausbau. Truppen ausheben und bewegen kostet keine Aktionspunkte, nur Geld.</p>' +
       '<p><b>Deine Werte:</b> 👥 Volk (fällt es auf 0: Revolution), 🎩 Elite (fällt sie auf 0: Putsch), 🌍 Ansehen (wie die Welt dich sieht), 🕵️ Geheimdienst (Punkte für Agenten-Einsätze). Und: Die Staatskasse darf nicht lange im Minus sein!</p>' +
       '<p><b>Karte:</b> Tippe auf eine deiner Regionen, um Truppen auszuheben, auszubauen oder zu bewegen. Grüne Felder: dorthin verlegen. Rote Felder: angreifen (nur bei Krieg). Zwei Finger oder Mausrad: zoomen.</p>' +
+      '<p><b>🗄️ Schreibtisch:</b> Pressekonferenzen geben, Spezialeinsätze mit Spezialeinheiten anordnen (gegen Länder im Krieg) und die Leibgarde ausbauen. Je mehr Kriege und je unzufriedener das Land, desto größer die Attentatsgefahr.</p>' +
       '<p><b>Länder gewinnen</b> geht auf drei Wegen: erobern (Hauptstadt einnehmen → ganzes Land kapituliert), aufkaufen (Firmen + Kultur → Beitritt anbieten) oder per Geheimdienst die Regierung austauschen.</p>' +
       '<p><b>Kampf:</b> Kommandiere selbst auf dem Schlachtfeld oder lass automatisch auswerten. Panzer schlagen Infanterie, Hubschrauber jagen Panzer, Flugabwehr holt Flieger vom Himmel, Artillerie schießt aus der Ferne.</p>' +
       '<p><b>Generalinspekteur:</b> Du startest ohne Macht. Umwirb die Truppe, bis die Elite mindestens 65 ist – dann „schickst du die Regierung in den Urlaub“.</p>' +
@@ -156,15 +157,16 @@
   };
 
   // ---------- Spielende ----------
-  var END_IMG = { revolution: 'end_revolution', abwahl: 'end_revolution', bankrott: 'end_revolution', skandal: 'end_revolution', putsch: 'end_putsch', erobert: 'end_putsch' };
-  var END_TITLE = { revolution: 'Revolution!', abwahl: 'Abgewählt!', bankrott: 'Staatsbankrott!', skandal: 'Rücktritt!', putsch: 'Putsch!', erobert: 'Erobert!' };
+  var END_IMG = { revolution: 'end_revolution', abwahl: 'end_revolution', bankrott: 'end_revolution', skandal: 'end_revolution', putsch: 'end_putsch', erobert: 'end_putsch', attentat: 'end_putsch' };
+  var END_TITLE = { revolution: 'Revolution!', abwahl: 'Abgewählt!', bankrott: 'Staatsbankrott!', skandal: 'Rücktritt!', putsch: 'Putsch!', erobert: 'Erobert!', attentat: 'Attentat!' };
   var END_TEXT = {
     revolution: 'Das Volk hat genug. Die Menge stürmt den Palast, und du verlässt das Land durch den Hinterausgang – im Wäschekorb.',
     abwahl: 'Die Wähler haben gesprochen. Du räumst dein Büro und schreibst ab jetzt Memoiren.',
     bankrott: 'Die Staatskasse ist leer, die Gläubiger stehen vor der Tür. Sogar der Dienstwagen wird gepfändet.',
     skandal: 'Ein Skandal zu viel. Du trittst „aus persönlichen Gründen“ zurück.',
     putsch: 'Panzer vor dem Palast, Generäle im Fernsehen. Du wirst „in den wohlverdienten Ruhestand“ geschickt.',
-    erobert: 'Dein Land ist gefallen. Die Sieger hissen ihre Flagge auf deinem Regierungssitz.'
+    erobert: 'Dein Land ist gefallen. Die Sieger hissen ihre Flagge auf deinem Regierungssitz.',
+    attentat: 'Ein Attentäter hat zugeschlagen. Das Land trägt Trauer – und deine Leibgarde sucht sich neue Jobs.'
   };
   S.playerOut = function (p, onDone) {
     var r = p.outReason;

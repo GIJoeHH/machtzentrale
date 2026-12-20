@@ -192,6 +192,8 @@
     if (p.role === 'kanzler' && !p.gphase && G.turn > 0 && G.turn % MZ.ELECTION_EVERY === MZ.ELECTION_EVERY - 3) p.cards.push({ type: 'election' });
     // Ereigniskarten
     if (MZ.EV) MZ.EV.draw(p).forEach(function (id) { p.cards.push({ type: 'event', id: id }); });
+    // Attentatsgefahr
+    if (MZ.Desk) MZ.Desk.turnStart(p);
   };
 
   E.endPlayerTurn = function () {
@@ -612,7 +614,7 @@
     if (!alive.length) MZ.G.over = true;
     else if (MZ.G.players.length > 1 && alive.length === 1 && !MZ.G.winner) {/* letzter Spieler spielt weiter bis zur Weltherrschaft */}
   };
-  E.LOSE_TEXT = { revolution: 'Revolution! Das Volk hat den Palast gestürmt.', putsch: 'Putsch! Die Generäle haben übernommen.', bankrott: 'Staatsbankrott!', erobert: 'Das Land wurde erobert.', abwahl: 'Abgewählt!', skandal: 'Rücktritt nach einem Skandal.' };
+  E.LOSE_TEXT = { attentat: 'Einem Attentat zum Opfer gefallen.', revolution: 'Revolution! Das Volk hat den Palast gestürmt.', putsch: 'Putsch! Die Generäle haben übernommen.', bankrott: 'Staatsbankrott!', erobert: 'Das Land wurde erobert.', abwahl: 'Abgewählt!', skandal: 'Rücktritt nach einem Skandal.' };
   // Nach einem Sieg freiwillig weiterspielen (Endlosspiel, kein zweiter Sieg mehr)
   E.continueAfterWin = function () {
     var G = MZ.G; if (!G.winner || !G.players.some(function (p) { return !p.out; })) return false;

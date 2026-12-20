@@ -14,7 +14,7 @@ MZ.UNITS = {
   fallschirm: { name: 'Fallschirmjäger', hp: 9, atk: 5, def: 3, mv: 3, rng: 1, cost: 9, para: true, img: 'fallschirm', emoji: '🪂', desc: 'Springt vom Luftverlade-Hub bis zu 4 Regionen weit ab.' },
   traeger: { name: 'Flugzeugträger',   hp: 26, atk: 7, def: 7, mv: 2, rng: 3, cost: 40, sea: true, img: 'traeger', emoji: '🛳️', desc: 'Schwimmender Hub an der Küste. Bringt Truppen über den Ozean.' },
   rakete: { name: 'Marschflugkörper',  hp: 4,  atk: 0, def: 0, mv: 0, rng: 0, cost: 14, img: 'marschflug', emoji: '🚀', fixed: true, stock: true, desc: 'Einmalwaffe: trifft Ziele bis 6 Regionen weit. Bleibt im Lager, bis du sie abfeuerst.' },
-  flarak: { name: 'Flugabwehrraketen', hp: 14, atk: 8, def: 6, mv: 0, rng: 3, cost: 18, img: 'flarak', emoji: '🛡️', fixed: true, city: true, desc: 'Schützt eine Stadt vor Raketen, Bombern und Fliegern. Fest eingebaut, nicht verlegbar.' },
+  flarak: { name: 'Flugabwehrraketen', hp: 14, atk: 8, def: 6, mv: 0, rng: 3, cost: 18, img: 'flarak', emoji: '🛡️', fixed: true, desc: 'Schützt eine Region vor Raketen, Bombern und Fliegern. Fest eingebaut, nicht verlegbar.' },
   robo:   { name: 'Roboterarmee',      hp: 22, atk: 8, def: 7, mv: 2, rng: 1, cost: 26, img: 'robo', tech: 'robo', desc: 'Zukunftstechnik: fast unzerstörbar.' },
   drohne: { name: 'Riesendrohne',      hp: 12, atk: 9, def: 4, mv: 5, rng: 2, cost: 28, air: true, img: 'drohne', tech: 'drohne', desc: 'Fliegt weit und trifft aus der Ferne.' },
   laser:  { name: 'Weltraumlaser',     hp: 30, atk: 12, def: 9, mv: 0, rng: 99, cost: 60, img: 'laser', tech: 'laser', orbit: true, desc: 'Kreist im All und trifft jedes Feld.' }

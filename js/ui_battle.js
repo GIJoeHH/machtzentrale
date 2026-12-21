@@ -10,7 +10,7 @@
     UI.closeAllModals();
     UI.show('battle');
     var m = b.meta;
-    $('#bt-title').innerHTML = UI.flag(m.attNat) + ' ' + esc(MZ.natShort(m.attNat)) + ' <span class="vs-x">gegen</span> ' + UI.flag(m.defNat) + ' ' + esc(MZ.natShort(m.defNat)) + '<small>' + (b.naval ? '⚓ Seeschlacht vor ' : 'Schlacht um ') + esc(MZ.regName(m.to)) + ' · <span class="wx" title="' + esc(B.wdesc(b)) + '">' + B.WEATHER[b.weather].icon + ' ' + B.WEATHER[b.weather].name + '</span></small>';
+    $('#bt-title').innerHTML = UI.flag(m.attNat) + ' ' + esc(MZ.natShort(m.attNat)) + ' <span class="vs-x">gegen</span> ' + UI.flag(m.defNat) + ' ' + esc(MZ.natShort(m.defNat)) + '<small>' + (b.naval ? (MZ.isSea && MZ.isSea(m.to) ? '⚓ Seeschlacht im ' : '⚓ Seeschlacht vor ') : 'Schlacht um ') + esc(MZ.regName(m.to)) + ' · <span class="wx" title="' + esc(B.wdesc(b)) + '">' + B.WEATHER[b.weather].icon + ' ' + B.WEATHER[b.weather].name + '</span></small>';
     var board = $('#board');
     board.innerHTML = '';
     board.classList.remove('w-sonne', 'w-regen', 'w-nebel', 'w-schnee'); board.classList.add('w-' + b.weather);

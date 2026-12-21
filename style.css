@@ -424,3 +424,14 @@ table.world tr.me { background: rgba(217,164,65,.15); }
 .room-head.desk-me { height: 260px; background-position: center 22%; }
 @media (max-width: 600px) { .room-head.desk-me { height: 190px; } }
 .conf-img { display: block; height: 170px; margin: -4px 0 10px; border-radius: 10px; }
+.sea-ico{font-size:28px;line-height:1;margin-right:4px}
+
+/* Spielername: auffälliges Feld beim Spielstart, änderbar über die Kopfleiste */
+.pc-namebox { flex: 1; display: flex; flex-direction: column; gap: 3px; }
+.pc-namebox > span { font-size: .75em; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--gold, #d9a441); }
+.pc-namebox .pc-name { font-size: 1.15em; font-weight: 700; padding: .6em .8em; border: 2px solid var(--gold, #d9a441); }
+.pc-namebox.empty .pc-name { animation: namePulse 1.6s ease-in-out infinite; }
+@keyframes namePulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(217,164,65,.0); } 50% { box-shadow: 0 0 0 5px rgba(217,164,65,.35); } }
+.big-name { width: 100%; font-size: 1.2em; font-weight: 700; padding: .7em .9em; }
+.tb-name { cursor: pointer; }
+.tb-name i { font-style: normal; font-size: .75em; opacity: .55; }

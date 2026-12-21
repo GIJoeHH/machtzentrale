@@ -186,7 +186,7 @@
     var capit = attWon && !MZ.nat(bt.defNat).alive && !MZ.playerOfNat(bt.defNat) ? bt.defNat : null;
     var finish = function () { MZ.MapUI.dirty(); MZ.MapUI.draw(); Game.refresh(); if (done) done(); };
     UI.modal({ cls: 'evresult battle-res ' + (won ? 'won' : 'lost'), body: '<div class="br-fx" style="background-image:url(' + UI.img('fx/fx_explosion') + ')"></div><h1>' + (won ? 'SIEG!' : 'NIEDERLAGE') + '</h1><p>' + esc(MZ.regName(bt.to)) + ': ' +
-      (res.winner === 'att' ? 'erobert von ' + esc(MZ.natName(bt.attNat)) : 'gehalten von ' + esc(MZ.natName(bt.defNat))) + ' (' + res.rounds + ' Runden)</p>' + faces +
+      (res.winner === 'att' ? (bt.sea ? 'jetzt beherrscht von ' : 'erobert von ') + esc(MZ.natName(bt.attNat)) : 'gehalten von ' + esc(MZ.natName(bt.defNat))) + ' (' + res.rounds + ' Runden)</p>' + faces +
       '<div class="armies"><div><h4>Übrig: Angreifer</h4>' + unitList(res.attLeft) + '</div><div><h4>Übrig: Verteidiger</h4>' + unitList(res.winner === 'att' ? {} : res.defLeft) + '</div></div>',
       buttons: [{ label: 'Weiter', cls: 'primary' }], onClose: function () { if (capit) Game.capitulation(capit, bt.attNat, finish); else finish(); } });
   };
@@ -215,7 +215,7 @@
     var p = P(); if (!p) return;
     var gn = MZ.nat(p.nat), delta = E.income(p.nat) - E.upkeep(p.nat);
     $('#tb-date').textContent = MZ.dateStr(MZ.G.turn);
-    $('#tb-player').innerHTML = UI.playerFace(p, 'sm') + '<div><b>' + esc(p.name) + '</b><small>' + UI.flag(p.nat) + ' ' + esc(MZ.natShort(p.nat)) + ' · ' + (p.gphase ? 'Generalinspekteur (ohne Macht)' : MZ.ROLES[p.role].short) + '</small></div>';
+    $('#tb-player').innerHTML = UI.playerFace(p, 'sm') + '<div><b class="tb-name" title="Namen ändern">' + esc(p.name) + ' <i>✏️</i></b><small>' + UI.flag(p.nat) + ' ' + esc(MZ.natShort(p.nat)) + ' · ' + (p.gphase ? 'Generalinspekteur (ohne Macht)' : MZ.ROLES[p.role].short) + '</small></div>';
     $('#tb-stats').innerHTML = '<div class="stat money' + (gn.money < 0 ? ' neg' : '') + '" title="Staatskasse, pro Monat ' + MZ.fmt(delta) + '">💰 <b>' + MZ.fmt(gn.money) + '</b><small>' + (delta >= 0 ? '+' : '') + MZ.fmt(delta) + '</small></div>' +
       vals(p).map(function (v) { var x = p.v[v.k]; return '<div class="stat" title="' + v.name + ': ' + Math.round(x) + '">' + v.icon + '<div class="sv"><b class="' + (x < 25 && v.k !== 'geheim' ? 'crit' : '') + '">' + Math.round(x) + '</b>' + UI.bar(x, v.max || 100, v.col) + '</div></div>'; }).join('') +
       '<div class="stat ap" title="Aktionspunkte">' + [0, 1, 2, 3].map(function (i) { return '<i class="' + (i < p.ap ? 'on' : '') + '"></i>'; }).join('') + '</div>';
@@ -232,12 +232,14 @@
     var el = $('#side'), p = P(), rid = MZ.MapUI.sel;
     $('#mapwrap').classList.toggle('has-sel', rid !== null && rid !== undefined);
     if (rid === null || rid === undefined) { el.innerHTML = overview(p); bindSide(el); return; }
+    if (MZ.isSea && MZ.isSea(rid)) { el.innerHTML = seaSide(p, rid); bindSide(el); return; }
     var r = MZ.reg(rid), m = MZ.MAP.regions[rid], own = r.owner === p.nat;
     var visible = own || !MZ.MODES[p.mode].fog || MZ.MapUI.seen(p, r);
     var h = '<div class="side-head">' + UI.flag(r.owner) + '<div><h3>' + esc(MZ.regName(rid)) + '</h3><small>' + esc(MZ.natName(r.owner)) + (MZ.nat(r.owner).capital === rid ? ' · ★ Hauptstadt' : '') + (r.owner !== r.nat ? ' · besetzt (urspr. ' + esc(MZ.natShort(r.nat)) + ')' : '') + '</small></div><button class="xbtn" data-act="desel">✕</button></div>';
     h += '<div class="kv"><span>Gelände</span><b>' + ({ flach: 'Flachland', wald: 'Wald', berg: 'Gebirge', wueste: 'Wüste', schnee: 'Eis & Schnee' }[m.terrain] || m.terrain) + (m.coast ? ' · Küste' : '') + '</b></div>';
     h += '<div class="kv"><span>Wirtschaft</span><b>' + MZ.fmt(E.regionIncome(r)) + '/Monat' + (r.dev ? ' · Ausbau ' + r.dev + '/5' : '') + '</b></div>';
     if (r.hub) h += '<div class="kv"><span>Flugfeld</span><b>✈️ Luftverlade-Hub</b></div>';
+    if (MZ.Sea && MZ.Sea.blockaded(rid)) h += '<div class="kv warn"><span>⚓ Seeblockade</span><b>Einnahmen −' + Math.round((1 - MZ.Sea.BLOCKADE) * 100) + ' %</b></div>';
     if (r.unrest > 0) h += '<div class="kv warn"><span>Unruhe</span><b>' + Math.round(r.unrest) + ' %</b></div>';
     h += '<h4>Truppen</h4>' + (visible ? unitList(r.units) : '<div class="muted">🌫️ Unbekannt – schick Spione oder rücke näher heran.</div>');
     if (own) {
@@ -267,6 +269,24 @@
     el.innerHTML = h;
     bindSide(el);
   };
+  // Seitenleiste für ein Seegebiet
+  function seaSide(p, sid) {
+    var z = MZ.Sea.get(sid), m = MZ.Sea.map(sid), own = z.owner === p.nat, has = MZ.ucount(z.units) > 0;
+    var visible = !MZ.MODES[p.mode].fog || MZ.Sea.seen(p, z);
+    var h = '<div class="side-head">' + (has ? UI.flag(z.owner) : '<span class="sea-ico">🌊</span>') + '<div><h3>' + esc(m.name) + '</h3><small>Seegebiet' + (has ? ' · Flotte von ' + esc(MZ.natName(z.owner)) : ' · frei') + '</small></div><button class="xbtn" data-act="desel">✕</button></div>';
+    var coast = m.coast.map(function (o) { return MZ.regName(o); });
+    h += '<div class="kv"><span>Küsten</span><b>' + (coast.length ? esc(coast.slice(0, 4).join(', ')) + (coast.length > 4 ? ' …' : '') : 'offenes Meer') + '</b></div>';
+    h += '<h4>Flotte</h4>' + (!has ? '<div class="muted">Hier liegt keine Flotte. Schiffe fahren aus einem Hafen (Küstenregion) hierher – bis zu ' + MZ.Sea.REACH + ' Seegebiete pro Monat.</div>' : visible ? unitList(z.units) : '<div class="muted">🌫️ Unbekannt – schick Spione oder fahr näher heran.</div>');
+    if (own) {
+      var mv = MZ.ucount(MZ.Sea.movableShips(z));
+      h += '<div class="side-btns"><button class="btn primary" data-act="move"' + (mv ? '' : ' disabled') + '>⚓ Flotte bewegen / angreifen</button></div>';
+      h += '<p class="hint">Eine Flotte vor einer feindlichen Küste blockiert dort ' + Math.round((1 - MZ.Sea.BLOCKADE) * 100) + ' % der Einnahmen.</p>';
+      if (mode && mode.kind === 'move') h += '<p class="hint">👉 Tippe ein <b class="g">grünes</b> Ziel (➜) oder eine <b class="r">rote</b> Flotte (⚔️) an.</p>';
+    } else if (has) {
+      h += '<div class="side-btns"><button class="btn" data-act="diplo" data-nat="' + z.owner + '">🤝 Diplomatie</button><button class="btn" data-act="spy" data-nat="' + z.owner + '">🕵️ Geheimdienst</button></div>';
+    }
+    return h;
+  }
   function tags(a, b) {
     var t = [];
     if (MZ.atWar(a, b)) t.push('<span class="tag war">⚔️ Krieg</span>');
@@ -337,10 +357,11 @@
     }
     if (mode && mode.kind === 'move' && rid !== null) {
       var t = (MZ.MapUI.targets || []).filter(function (x) { return x.id === rid; })[0];
-      if (t) { Game.moveDialog(mode.from, rid); return; }
+      if (t) { if (t.ship) Game.seaDialog(mode.from, rid); else Game.moveDialog(mode.from, rid); return; }
       if (rid === mode.from) { mode = null; MZ.MapUI.targets = null; Game.refresh(); return; }
-      var tr = MZ.reg(rid);
-      if (MZ.linked(mode.from, rid) && tr.owner !== p.nat && !MZ.atWar(p.nat, tr.owner)) {
+      var tr = MZ.isSea(rid) ? MZ.Sea.get(rid) : MZ.reg(rid);
+      if (MZ.isSea(rid) && tr.owner && tr.owner !== p.nat && !MZ.atWar(p.nat, tr.owner)) UI.toast('Dort liegt die Flotte von ' + esc(MZ.natName(tr.owner)) + '. Mit ihnen herrscht kein Krieg.', 'warn');
+      else if (!MZ.isSea(rid) && !MZ.isSea(mode.from) && MZ.linked(mode.from, rid) && tr.owner !== p.nat && !MZ.atWar(p.nat, tr.owner)) {
         UI.toast('Mit ' + esc(MZ.natName(tr.owner)) + ' herrscht kein Krieg. Kriegserklärung gibt es in der Diplomatie.', 'warn');
       }
     }
@@ -358,8 +379,24 @@
     if (sd.left - fr.left > fr.width * 0.4) box.r = sd.left - fr.left - 10; else box.b = sd.top - fr.top - 10;
     if (box.r - box.l > 60 && box.b - box.t > 60) MZ.MapUI.showIn(rid, box);
   }
+  // Ziele für Schiffe: Seegebiete in Reichweite (rot = feindliche Flotte) und eigene Häfen
+  function seaTargets(p, from) {
+    if (!MZ.Sea || !MZ.ucount(MZ.Sea.movableShips(MZ.Sea.place(from)))) return [];
+    return MZ.Sea.reach(from, p.nat).map(function (o) {
+      if (!MZ.isSea(o)) return MZ.isSea(from) ? { id: o, ship: true } : null;
+      var z = MZ.Sea.get(o);
+      if (!MZ.Sea.hostile(z, p.nat)) return { id: o, ship: true };
+      return MZ.atWar(p.nat, z.owner) ? { id: o, ship: true, attack: true } : null;
+    }).filter(Boolean);
+  }
   function startMove(rid) {
-    var p = P(), m = MZ.MAP.regions[rid];
+    var p = P();
+    if (MZ.isSea(rid)) {
+      var st = seaTargets(p, rid);
+      if (!st.length) { UI.toast('Von hier aus kommt die Flotte nirgends hin.', 'warn'); return; }
+      mode = { kind: 'move', from: rid }; MZ.MapUI.targets = st; Game.refresh(); return;
+    }
+    var m = MZ.MAP.regions[rid];
     var ships = MZ.SHIPS.some(function (k) { return E.movable(MZ.reg(rid), k) > 0; }) ? (m.ocean || []) : [];
     var targets = m.adj.concat(m.sea, ships).filter(function (o, i, arr) { return arr.indexOf(o) === i; }).map(function (o) {
       var r = MZ.reg(o);
@@ -367,7 +404,7 @@
       if (MZ.atWar(p.nat, r.owner)) return { id: o, attack: true };
       return null;
     }).filter(Boolean);
-    targets = targets.concat(MZ.Air.targets(p, rid));
+    targets = targets.concat(MZ.Air.targets(p, rid), seaTargets(p, rid));
     if (!targets.length) { UI.toast('Von hier aus gibt es kein Ziel. Für einen Angriff musst du erst den Krieg erklären.', 'warn'); return; }
     mode = { kind: 'move', from: rid };
     MZ.MapUI.targets = targets;
@@ -464,6 +501,43 @@
       $$('[data-k]', m.box).forEach(function (btn) { btn.onclick = function () { var k = btn.dataset.k, d = +btn.dataset.d; sel[k] = MZ.clamp((sel[k] || 0) + (d === 99 ? 99 : d), 0, E.movable(a, k)); $('.modal-body', m.box).innerHTML = body(); bind(); }; });
     }
     bind();
+  };
+  // Schiffe aufs Meer schicken, zwischen Seegebieten fahren oder eine feindliche Flotte angreifen
+  Game.seaDialog = function (from, to) {
+    var p = P(), a = MZ.Sea.place(from), z = MZ.isSea(to) ? MZ.Sea.get(to) : null, attack = !!(z && MZ.Sea.hostile(z, p.nat));
+    var avail = MZ.Sea.movableShips(a), types = Object.keys(avail), sel = MZ.clone(avail);
+    var visible = !attack || !MZ.MODES[p.mode].fog || MZ.Sea.seen(p, z);
+    function body() {
+      var est = attack && visible ? MZ.Battle.estimate(sel, z.units, 'flach') : null;
+      var chance = est === null ? (attack ? '<span class="muted">Gegnerstärke unbekannt</span>' : '') : est > 1.6 ? '<b class="good">Sehr gute Chancen</b>' : est > 1.1 ? '<b class="good">Gute Chancen</b>' : est > 0.8 ? '<b class="warn">Ausgeglichen</b>' : '<b class="bad">Schlechte Chancen</b>';
+      return '<p>' + (attack ? '⚔️ Seeschlacht im <b>' + esc(MZ.regName(to)) + '</b> gegen die Flotte von ' + esc(MZ.natName(z.owner)) : MZ.isSea(to) ? '⚓ Fahrt ins Seegebiet <b>' + esc(MZ.regName(to)) + '</b>' : '⚓ Zurück in den Hafen von <b>' + esc(MZ.regName(to)) + '</b>') + '</p>' +
+        (attack ? '<div class="armies"><div><h4>Feindliche Flotte</h4>' + (visible ? unitList(z.units) : '<div class="muted">🌫️ unbekannt</div>') + '</div><div><h4>Einschätzung</h4>' + chance + '</div></div>' : '') +
+        '<div class="picker">' + types.map(function (k) { return '<div class="pick-row">' + UI.unitImg(k) + '<span>' + MZ.UNITS[k].name + '</span><button class="btn small" data-d="-1" data-k="' + k + '">−</button><b>' + (sel[k] || 0) + ' / ' + avail[k] + '</b><button class="btn small" data-d="1" data-k="' + k + '">+</button><button class="btn small" data-d="99" data-k="' + k + '">alle</button></div>'; }).join('') + '</div>';
+    }
+    var m = UI.modal({ title: attack ? '⚔️ Seeschlacht' : '⚓ Flotte bewegen', body: body(), buttons: [{ label: 'Abbrechen' }, { label: attack ? 'Angreifen!' : 'Los!', cls: 'primary', onClick: function () {
+      var units = {}; for (var k in sel) if (sel[k] > 0) units[k] = sel[k];
+      var res = MZ.Sea.move(p, from, to, units);
+      if (!res.ok) { UI.toast(esc(res.msg), 'bad'); return true; }
+      mode = null; MZ.MapUI.targets = null;
+      if (!res.battle) { MZ.MapUI.sel = to; show(res); MZ.Save.autosave(); return false; }
+      setTimeout(function () { Game.seaFight(res.battle); }, 30);
+      return false;
+    } }] });
+    function bind() {
+      $$('[data-k]', m.box).forEach(function (btn) { btn.onclick = function () { var k = btn.dataset.k, d = +btn.dataset.d; sel[k] = MZ.clamp((sel[k] || 0) + (d === 99 ? 99 : d), 0, avail[k]); $('.modal-body', m.box).innerHTML = body(); bind(); }; });
+    }
+    bind();
+  };
+  Game.seaFight = function (bt) {
+    var p = P(), defP = MZ.playerOfNat(bt.defNat);
+    bt.humanAtt = true; bt.genAtt = p.role === 'general'; bt.juniorAtt = p.mode === 'junior';
+    if (defP) { bt.humanDef = true; bt.genDef = defP.role === 'general'; bt.juniorDef = defP.mode === 'junior'; }
+    var done = function (res) { MZ.Sea.applyBattle(bt, res); UI.show('game'); MZ.MapUI.resize(); MZ.MapUI.dirty(); MZ.MapUI.sel = bt.to; Game.battleResult(res, bt, false, function () { MZ.Save.autosave(); }); };
+    UI.modal({ title: '⚓ Seeschlacht im ' + esc(MZ.regName(bt.to)), noClose: true, body: '<div class="ev-img" style="background-image:url(' + UI.img('events/' + Game.NAVAL_IMG) + ')"></div><p>Kanonen klar! Nur Schiffe kämpfen. Wer verliert, dessen Schiffe sinken – Überlebende des Angreifers ziehen sich zurück.</p>' +
+      (defP ? '<p class="muted">' + esc(defP.name) + ' verteidigt selbst – gebt das Gerät abwechselnd weiter.</p>' : '') +
+      '<div class="armies"><div><h4>Deine Flotte</h4>' + unitList(bt.attUnits) + '</div><div><h4>Feindliche Flotte</h4>' + unitList(bt.defUnits) + '</div></div>',
+      buttons: [{ label: '⚡ Automatisch', onClick: function () { done(MZ.Battle.auto(MZ.Battle.create(bt))); } },
+                { label: '🎖️ Selbst kommandieren', cls: 'primary', onClick: function () { MZ.BattleUI.start(MZ.Battle.create(bt), done); } }] });
   };
   Game.NAVAL_IMG = 'ev_seeschlacht';
   // Ergebnis einer Seeschlacht (oder des Beschusses der Landungsboote)
@@ -729,6 +803,7 @@
   // ---------- Startverkabelung ----------
   Game.bind = function () {
     $$('#dock [data-room]').forEach(function (b) { b.onclick = function () { Game.room(b.dataset.room); }; });
+    $('#tb-player').onclick = function (e) { if (e.target.closest('.tb-name')) MZ.Screens.rename(); };
     $('#btn-end').onclick = Game.endTurn;
     $('#btn-menu').onclick = MZ.Screens.menu;
     $('#zoom-in').onclick = function () { MZ.MapUI.zoom(1.4); };

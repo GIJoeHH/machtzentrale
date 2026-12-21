@@ -47,6 +47,7 @@
       '<p><b>Deine Werte:</b> 👥 Volk (fällt es auf 0: Revolution), 🎩 Elite (fällt sie auf 0: Putsch), 🌍 Ansehen (wie die Welt dich sieht), 🕵️ Geheimdienst (Punkte für Agenten-Einsätze). Und: Die Staatskasse darf nicht lange im Minus sein!</p>' +
       '<p><b>Karte:</b> Tippe auf eine deiner Regionen, um Truppen auszuheben, auszubauen oder zu bewegen. Grüne Felder: dorthin verlegen. Rote Felder: angreifen (nur bei Krieg). Zwei Finger oder Mausrad: zoomen.</p>' +
       '<p><b>🗡️ Geheime Einsätze:</b> Am Schreibtisch kannst du einem anderen Staatschef eine Sahnetorte ins Gesicht drücken lassen – das geht sogar ohne Krieg. Ab Stratege gibt es im Krieg auch das Attentat: Gelingt es, versinkt das Land im Chaos und greift zwei Monate lang nicht an. Fliegt es auf, ist die ganze Welt empört.</p>' +
+      '<p><b>⚓ Seegebiete:</b> Die Rechtecke im Meer sind Seegebiete. Schiffe fahren aus einem Hafen hinaus (bis zu 2 Seegebiete pro Monat), greifen feindliche Flotten an und kehren in eigene Häfen zurück. Eine feindliche Flotte direkt vor der Küste blockiert dort 30 % der Einnahmen – du erkennst das am roten ⚓.</p>' +
       '<p><b>🚀 Raketen & Flotten:</b> Marschflugkörper lagern in einer Region und treffen Ziele bis 8 Regionen weit – einmal abgefeuert sind sie weg. Flugabwehrraketen (in jeder eigenen Region, aber fest eingebaut) fangen Raketen ab und holen Bomber und Jets vom Himmel. Wer übers Meer angreift und auf feindliche Schiffe trifft, muss zuerst die Seeschlacht gewinnen, sonst sinken die Transporter. In jeder Schlacht herrscht Wetter: Starkregen macht den Boden matschig, Nebel verkürzt die Reichweite, Schnee bremst Fahrzeuge.</p>' +
       '<p><b>⚙️ Spiel einstellen:</b> Jeder Spieler wählt seine Schwierigkeit (🙂 Leicht, 😐 Normal, 😈 Schwer). Für alle gilt die Spiellänge – ⚡ Schnell: Computerländer kapitulieren beim Fall der Hauptstadt; 🗺️ Lang: jede Region muss einzeln erobert werden – und das Siegziel (75 %, 90 % oder die ganze Welt). Name und Geburtstag kannst du jederzeit im ☰-Menü ändern.</p>' +
       '<p><b>✈️ Luftkrieg:</b> Baue in einer Region einen Luftverlade-Hub. Von dort springen Fallschirmjäger und fliegen Jets bis zu 4 Regionen weit – auch direkt auf eine Hauptstadt. Bomber zerstören Truppen aus der Ferne, erobern aber nichts. Ein Flugzeugträger ist ein schwimmender Hub und bringt Truppen über den Ozean.</p>' +
@@ -83,7 +84,7 @@
       '<div class="pcards">';
     setup.players.forEach(function (p, i) {
       html += '<div class="pcard" style="--pc:' + MZ.PLAYER_COLORS[i] + '" data-i="' + i + '">' +
-        '<div class="pc-head"><span class="pc-no">' + (i + 1) + '</span><input class="pc-name" maxlength="16" placeholder="Name" value="' + esc(p.name) + '"></div>' +
+        '<div class="pc-head"><span class="pc-no">' + (i + 1) + '</span><label class="pc-namebox' + (p.name.trim() ? '' : ' empty') + '"><span>✏️ Dein Name</span><input class="pc-name" maxlength="16" placeholder="Hier deinen Namen eintippen" value="' + esc(p.name) + '"></label></div>' +
         '<div class="pc-label">Gesicht</div><div class="faces">' + FACES.map(function (f) { return '<button class="fbtn' + (p.face === f ? ' on' : '') + '" data-face="' + f + '">' + UI.quad('player/' + f, UI.ROLE_Q[p.role], 'face') + '</button>'; }).join('') + '</div>' +
         '<div class="pc-label">Rolle</div><div class="seg roles">' + Object.keys(MZ.ROLES).map(function (k) { var r = MZ.ROLES[k]; return '<button class="' + (p.role === k ? 'on' : '') + '" data-role="' + k + '" title="' + esc(r.desc) + '">' + r.icon + ' ' + r.short + '</button>'; }).join('') + '</div>' +
         '<div class="pc-desc">' + esc(MZ.ROLES[p.role].desc) + '</div>' +
@@ -111,7 +112,7 @@
     $$('[data-win]', el).forEach(function (b) { b.onclick = function () { setup.winShare = +b.dataset.win; S.renderSetup(); }; });
     $$('.pcard', el).forEach(function (card) {
       var p = setup.players[+card.dataset.i];
-      $('.pc-name', card).oninput = function (e) { p.name = e.target.value; };
+      $('.pc-name', card).oninput = function (e) { p.name = e.target.value; e.target.parentNode.classList.toggle('empty', !p.name.trim()); };
       $$('[data-face]', card).forEach(function (b) { b.onclick = function () { p.face = b.dataset.face; S.renderSetup(); }; });
       $$('[data-role]', card).forEach(function (b) { b.onclick = function () { p.role = b.dataset.role; S.renderSetup(); }; });
       $$('[data-diff]', card).forEach(function (b) { b.onclick = function () { p.diff = b.dataset.diff; S.renderSetup(); }; });
@@ -162,6 +163,12 @@
     m.box.addEventListener('keydown', function (e) { if (e.key === 'Enter') { var b = m.box.querySelector('.modal-btns .primary'); if (b) b.click(); } });
   };
   S.startGame = function () {
+    // Namen vergessen? Lieber einmal nachfragen als „Spieler 1“
+    var miss = setup.players.map(function (q) { return q.name.trim(); }).indexOf('');
+    if (miss >= 0) {
+      S.askName('Spieler ' + (miss + 1) + ': Wie heißt du?', '', function (n) { if (n) setup.players[miss].name = n; else setup.players[miss].name = 'Spieler ' + (miss + 1); S.startGame(); });
+      return;
+    }
     var names = {};
     for (var i = 0; i < setup.players.length; i++) {
       var p = setup.players[i];
@@ -237,6 +244,18 @@
   };
 
   // ---------- Menü im Spiel ----------
+  // Kleines Fenster: Namen eingeben oder ändern
+  S.askName = function (title, cur, done) {
+    var m = UI.modal({ title: '✏️ ' + esc(title), body: '<input class="pc-name big-name" id="ask-name" maxlength="16" placeholder="Dein Name" value="' + esc(cur || '') + '">',
+      buttons: [{ label: cur ? 'Abbrechen' : 'Ohne Namen weiter', onClick: function () { if (!cur) done(''); } }, { label: 'Übernehmen', cls: 'primary', onClick: function () {
+        var n = $('#ask-name', m.box).value.trim(); if (!n) { UI.toast('Bitte einen Namen eintippen.', 'warn'); return true; } done(n); } }] });
+    setTimeout(function () { var i = $('#ask-name', m.box); if (i) { i.focus(); i.select(); } }, 50);
+    m.box.addEventListener('keydown', function (e) { if (e.key === 'Enter') { var b = m.box.querySelector('.modal-btns .primary'); if (b) b.click(); } });
+  };
+  S.rename = function () {
+    var me = MZ.curP(); if (!me) return;
+    S.askName('Namen ändern', me.name, function (n) { if (!n) return; me.name = n; MZ.Save.autosave(); MZ.Game.refresh(); UI.toast('Du heißt jetzt ' + esc(n) + '.', 'good'); });
+  };
   S.menu = function () {
     var rows = MZ.Save.slots.filter(function (s) { return s !== 'auto'; }).map(function (s) {
       var i = MZ.Save.info(s);

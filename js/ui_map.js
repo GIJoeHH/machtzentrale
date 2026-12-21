@@ -3,10 +3,16 @@
   var M = MZ.MapUI = {};
   var S = 9 * 225 / MZ.MAP.cols;     // Pixel je Hex-Radius in der Grundebene (Weltkarte bleibt gleich breit)
   var HW = Math.sqrt(3) * S, RH = 1.5 * S;
-  var cellReg = {}, centers = {}, cells = [], base = null, baseCtx = null, dirty = true;
+  var seaAt = {}, cellReg = {}, centers = {}, cells = [], base = null, baseCtx = null, dirty = true;
   var view = { x: 0, y: 0, z: 1 }, canvas, ctx, dpr = 1, imgs = {}, highlight = null, onSelect = null;
   M.sel = null; M.targets = null;
 
+  function seaRect(id) {
+    var z = MZ.MAP.seas[+id.slice(1)], g = MZ.MAP.seaGrid, W = base.width, H = base.height;
+    var x = (g[0] + z.gx * g[1]) * W, y = (g[2] + z.gy * g[3]) * H, w = g[1] * W, h = z.gy === g[5] - 1 ? H * (885 / 900) - y : g[3] * H;
+    return [x, y, w, h];
+  }
+  M.seaRect = function (id) { return seaRect(id); };
   function cpos(c, r) { return [(c + 0.5 + (r & 1 ? 0.5 : 0)) * HW, r * RH + S]; }
   M.init = function (cv, selectCb) {
     canvas = cv; ctx = cv.getContext('2d'); onSelect = selectCb;
@@ -17,8 +23,11 @@
         // Ankerpunkt: Zelle, die dem Schwerpunkt am nächsten liegt
         var mx = sx / reg.cells.length, my = sy / reg.cells.length, best = null, bd = 1e9;
         reg.cells.forEach(function (k) { var p = cpos(Math.floor(k / 1000), k % 1000); var d = (p[0] - mx) * (p[0] - mx) + (p[1] - my) * (p[1] - my); if (d < bd) { bd = d; best = p; } });
+        // Liegt eine echte Stadt in der Region, stehen Name und Truppen dort
+        if (reg.pc != null && reg.cells.indexOf(reg.pc) >= 0) best = cpos(Math.floor(reg.pc / 1000), reg.pc % 1000);
         centers[reg.id] = best;
       });
+      (MZ.MAP.seas || []).forEach(function (z) { centers['s' + z.id] = cpos(Math.floor(z.pc / 1000), z.pc % 1000); seaAt[z.gx + ',' + z.gy] = 's' + z.id; });
     }
     base = {};   // nur noch die Maße der Weltkarte
     base.width = Math.ceil((MZ.MAP.cols + 1) * HW); base.height = Math.ceil(MZ.MAP.rows * RH + 2 * S);
@@ -161,21 +170,28 @@
     var G = MZ.G, p = MZ.curP();
     // Auswahl und Ziele hervorheben
     function outlineRegion(rid, col, fill) {
+      if (MZ.isSea && MZ.isSea(rid)) { var q0 = seaRect(rid); ctx.fillStyle = fill; ctx.fillRect(q0[0], q0[1], q0[2], q0[3]); return; }
       var reg = MZ.MAP.regions[rid];
       var pts = []; reg.cells.forEach(function (k) { var q = cpos(Math.floor(k / 1000), k % 1000); pts.push(q[0], q[1]); });
       ctx.fillStyle = fill; fillHexes(pts, HEX_IN);
     }
     function regionEdge(rid, col, w) {
+      if (MZ.isSea && MZ.isSea(rid)) { var q1 = seaRect(rid); ctx.strokeStyle = col; ctx.lineWidth = w; ctx.strokeRect(q1[0], q1[1], q1[2], q1[3]); return; }
       var reg = MZ.MAP.regions[rid]; ctx.beginPath();
       reg.cells.forEach(function (k) { var c = Math.floor(k / 1000), r = k % 1000, q = cpos(c, r);
         nbs(c, r).forEach(function (nb, i) { if (cellReg[nb[0] * 1000 + nb[1]] === rid) return; var e = EDGE[i], a = corner(q[0], q[1], e[0]), b2 = corner(q[0], q[1], e[1]); ctx.moveTo(a[0], a[1]); ctx.lineTo(b2[0], b2[1]); }); });
       ctx.strokeStyle = col; ctx.lineWidth = w; ctx.stroke();
     }
     if (M.targets) M.targets.forEach(function (t) {
-      outlineRegion(t.id, '#fff', t.attack ? 'rgba(255,40,60,0.6)' : 'rgba(80,230,110,0.5)');
+      var sea0 = MZ.isSea && MZ.isSea(t.id);
+      outlineRegion(t.id, '#fff', t.attack ? (sea0 ? 'rgba(255,40,60,0.25)' : 'rgba(255,40,60,0.6)') : (sea0 ? 'rgba(80,230,110,0.16)' : 'rgba(80,230,110,0.5)'));
       regionEdge(t.id, t.attack ? '#ff4d5e' : '#5fd068', 3.2 / Math.sqrt(view.z)); regionEdge(t.id, '#fff', 1.2 / Math.sqrt(view.z));
     });
-    if (M.sel !== null) outlineRegion(M.sel, '#fff', 'rgba(255,255,255,0.45)');
+    if (M.sel !== null) { outlineRegion(M.sel, '#fff', MZ.isSea && MZ.isSea(M.sel) ? 'rgba(120,200,255,0.18)' : 'rgba(255,255,255,0.45)'); if (MZ.isSea && MZ.isSea(M.sel)) regionEdge(M.sel, '#9fdcff', 2 / Math.sqrt(view.z)); }
+    // Seeblockaden: feindliche Flotte vor eigener Küste
+    if (MZ.Sea && p) G.regions.forEach(function (r) { if (r.owner === p.nat && MZ.Sea.blockaded(r.id)) { var c = centers[r.id]; if (!c) return; var s4 = MZ.clamp(10 / view.z, 4, 12);
+      ctx.beginPath(); ctx.arc(c[0] + s4 * 1.6, c[1] - s4 * 1.2, s4 * 0.75, 0, Math.PI * 2); ctx.fillStyle = '#3a0d14'; ctx.fill(); ctx.lineWidth = 1.2 / view.z; ctx.strokeStyle = '#ff4d5e'; ctx.stroke();
+      ctx.font = (s4 * 0.9) + 'px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fff'; ctx.fillText('⚓', c[0] + s4 * 1.6, c[1] - s4 * 1.15); ctx.textAlign = 'left'; } });
     if (M.hoverNat) MZ.G.regions.forEach(function (r) { if (r.owner === M.hoverNat) outlineRegion(r.id, '#fff', 'rgba(255,255,255,0.12)'); });
     // Seewege und Ozeanrouten der gewählten Region: gestrichelte Bögen mit Anker bzw. Schiff
     if (M.sel !== null && M.sel !== undefined && MZ.MAP.regions[M.sel]) {
@@ -219,10 +235,9 @@
       ctx.font = (s3 * 0.9) + 'px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fff'; ctx.fillText('✈️', c[0] - s3 * 1.6, c[1] - s3 * 1.15); ctx.textAlign = 'left'; });
     // Truppensteine
     var z = view.z, rad = MZ.clamp(9 / z, 4.5, 11), fogOn = p && MZ.MODES[p.mode].fog;
-    G.regions.forEach(function (r) {
+    function stone(r, visible) {
       var n = MZ.ucount(r.units); if (!n) return;
       var c = centers[r.id]; if (!c) return;
-      var visible = !fogOn || r.owner === p.nat || seen(p, r);
       var best = null, bc = -1; for (var k in r.units) { var d = MZ.UNITS[k]; if (d.cost > bc && !d.orbit) { bc = d.cost; best = k; } }
       ctx.save();
       ctx.beginPath(); ctx.arc(c[0], c[1], rad + 1.6, 0, Math.PI * 2); ctx.fillStyle = ownerColor(r.owner); ctx.fill();
@@ -238,7 +253,9 @@
       ctx.fillStyle = 'rgba(8,14,26,0.9)'; ctx.fillRect(c[0] + rad * 0.35, c[1] + rad * 0.2, tw, rad * 1.05);
       ctx.fillStyle = '#fff'; ctx.textBaseline = 'top'; ctx.fillText(txt, c[0] + rad * 0.6, c[1] + rad * 0.27);
       if (r.moved && MZ.ucount(r.moved) >= n && r.owner === p.nat) { ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.arc(c[0], c[1], rad, 0, Math.PI * 2); ctx.fill(); }
-    });
+    }
+    G.regions.forEach(function (r) { stone(r, !fogOn || r.owner === p.nat || seen(p, r)); });
+    if (MZ.Sea && G.seas) G.seas.forEach(function (z) { if (z.owner && MZ.ucount(z.units)) stone(z, !fogOn || MZ.Sea.seen(p, z)); });
     // Angriffe, die auf den Spieler zulaufen
     G.pendingAttacks.forEach(function (a) { if (!p || a.target !== p.nat) return; var A = centers[a.from], B = centers[a.to]; if (!A || !B) return; arrow(A, B, '#e8475c'); });
     // Namen
@@ -246,6 +263,8 @@
     if (z > 1.9) {
       ctx.font = '600 ' + (11 / z * 1.0) + 'px system-ui, sans-serif';
       G.regions.forEach(function (r) { var c = centers[r.id]; if (!c) return; label(MZ.regName(r.id), c[0], c[1] - rad - 6 / z, 11 / z); });
+      if (G.seas) G.seas.forEach(function (sz) { if (!MZ.ucount(sz.units) && sz.id !== M.sel) return; var c = centers[sz.id]; if (c) label(MZ.regName(sz.id), c[0], c[1] - rad - 6 / z, 10 / z); });
+      if (M.sel !== null && MZ.isSea && MZ.isSea(M.sel) && centers[M.sel]) label(MZ.regName(M.sel), centers[M.sel][0], centers[M.sel][1] - rad - 8 / z, MZ.clamp(11 / z, 4, 14));
     } else {
       // Ländernamen an der Hauptstadt (nur lebende Staaten)
       Object.keys(G.nations).forEach(function (id) {
@@ -298,7 +317,10 @@
         if (d < bd) { bd = d; best = cellReg[k]; }
       }
     }
-    return bd < S * S * 1.3 ? best : null;
+    if (bd < S * S * 1.3) return best;
+    var g = MZ.MAP.seaGrid; if (!g) return null;
+    var gx = Math.floor((x / base.width - g[0]) / g[1]), gy = Math.min(g[5] - 1, Math.floor((y / base.height - g[2]) / g[3]));
+    return seaAt[gx + ',' + gy] || null;
   }
   function zoomAt(f, cx, cy) {
     var rect = canvas.getBoundingClientRect(), px = cx - rect.left, py = cy - rect.top;

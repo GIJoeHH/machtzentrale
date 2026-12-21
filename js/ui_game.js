@@ -728,9 +728,10 @@
     var ids = Object.keys(MZ.G.nations).filter(function (n) { return n !== p.nat && MZ.nat(n).alive; });
     var nb = MZ.neighborsOf(p.nat);
     ids.sort(function (a, b) { var na = nb.indexOf(a) >= 0 ? 0 : 1, nb2 = nb.indexOf(b) >= 0 ? 0 : 1; if (na !== nb2) return na - nb2; return MZ.natName(a).localeCompare(MZ.natName(b), 'de'); });
-    return '<div class="natlist">' + ids.map(function (n) { var rel = MZ.rel(p.nat, n); return '<button class="natbtn' + (n === sel ? ' on' : '') + '" data-' + data + '="' + n + '">' + UI.flag(n) + '<span>' + esc(MZ.natShort(n)) + (nb.indexOf(n) >= 0 ? ' <small>Nachbar</small>' : '') + '</span>' + (MZ.atWar(p.nat, n) ? '⚔️' : MZ.allied(p.nat, n) ? '🛡️' : '') + '<i style="background:' + UI.relColor(rel) + '"></i></button>'; }).join('') + '</div>';
+    return '<div class="natlist">' + (data === 'nat' ? '<button class="natbtn world' + (sel === 'world' ? ' on' : '') + '" data-nat="world"><span class="flag">🌍</span><span>Alle Staaten <small>Abrüstung</small></span></button>' : '') + ids.map(function (n) { var rel = MZ.rel(p.nat, n); return '<button class="natbtn' + (n === sel ? ' on' : '') + '" data-' + data + '="' + n + '">' + UI.flag(n) + '<span>' + esc(MZ.natShort(n)) + (nb.indexOf(n) >= 0 ? ' <small>Nachbar</small>' : '') + '</span>' + (MZ.atWar(p.nat, n) ? '⚔️' : MZ.allied(p.nat, n) ? '🛡️' : '') + '<i style="background:' + UI.relColor(rel) + '"></i></button>'; }).join('') + '</div>';
   }
   ROOMS.diplo = function (p, nat) {
+    if (nat === 'world') return roomHead('buero_kanzler', '🤝 Diplomatie') + '<div class="room-split">' + natList(p, 'world', 'nat') + worldBox(p) + '</div>';
     if (!nat || !MZ.nat(nat).alive || nat === p.nat) nat = MZ.neighborsOf(p.nat).filter(function (n) { return MZ.nat(n).alive; })[0] || Object.keys(MZ.G.nations).filter(function (n) { return n !== p.nat && MZ.nat(n).alive; })[0];
     var h = roomHead('buero_kanzler', '🤝 Diplomatie') + '<div class="room-split">' + natList(p, nat, 'nat');
     var rel = MZ.rel(p.nat, nat), hp = MZ.playerOfNat(nat), f = E.infl(p, nat), gn = MZ.nat(nat);
@@ -744,9 +745,31 @@
       if ((k === 'frieden') !== MZ.atWar(p.nat, nat) && (k === 'frieden' || k === 'krieg')) { if (k === 'frieden') return ''; }
       if (k === 'krieg' && MZ.atWar(p.nat, nat)) return '';
       return '<button class="act' + (err ? ' dis' : '') + (k === 'krieg' ? ' danger' : '') + '" data-d="' + k + '"' + (err ? ' title="' + esc(err) + '"' : '') + '><span class="ai">' + a.icon + '</span><b>' + a.name + '</b><small>' + a.desc + '</small><em>' + (cost ? MZ.fmt(cost) + ' · ' : '') + '1 AP</em></button>';
-    }).join('') + '</div>' + treatyBox(p) + '</div></div>';
+    }).join('') + '</div>' + (hp ? '' : armsBox(p, nat)) + '</div></div>';
     return h;
   };
+
+  function armsBox(p, nat) {
+    var t = Game.armsPct || (Game.armsPct = 0.25), err = E.armsCheck(p, nat), v = E.armsValue(nat, t), price = E.armsPrice(nat, t);
+    var gn = MZ.nat(nat), pledged = gn.pledgeUntil && gn.pledgeUntil > MZ.G.turn;
+    return '<div class="treaty"><h3>🏳️ Abrüstung verhandeln</h3>' +
+      (pledged ? '<p class="small">🕊️ ' + esc(MZ.natShort(nat)) + ' hat versprochen, bis ' + MZ.dateStr(gn.pledgeUntil) + ' nicht aufzurüsten.</p>' : '') +
+      '<p class="muted">Verlange von ' + esc(MZ.natShort(nat)) + ', die Armee zu verkleinern (jetzt ' + Math.round(MZ.natPower(nat)) + ', du ' + Math.round(MZ.natPower(p.nat)) + '). Das wären <b>' + v.plan.total + '</b> Einheiten. Starke Länder mit guten Beziehungen setzen sich leichter durch – sonst wollen sie etwas dafür.</p>' +
+      '<div class="seg">' + [0.25, 0.5].map(function (x) { return '<button class="' + (t === x ? 'on' : '') + '" data-apct="' + x + '">' + Math.round(x * 100) + ' %</button>'; }).join('') + '</div>' +
+      '<div class="arms-btns"><button class="btn" data-arms="demand"' + (err ? ' disabled' : '') + '>📣 Fordern <small>1 AP</small></button>' +
+      '<button class="btn" data-arms="pay"' + (err ? ' disabled' : '') + '>💰 Bezahlen <small>' + MZ.fmt(price) + ' · 1 AP</small></button>' +
+      '<button class="btn" data-arms="mutual"' + (err || p.pledge ? ' disabled' : '') + '>🤝 Gemeinsam abrüsten <small>1 AP</small></button></div>' +
+      (err ? '<p class="muted small">' + esc(err) + '</p>' : '') + '</div>';
+  }
+  function worldBox(p) {
+    var alive = Object.keys(MZ.G.nations).filter(function (n) { return n !== p.nat && MZ.nat(n).alive; });
+    var total = MZ.sum(alive, function (n) { return MZ.natPower(n); }), pledged = alive.filter(function (n) { var g = MZ.nat(n); return g.pledgeUntil && g.pledgeUntil > MZ.G.turn; }).length;
+    return '<div class="natdetail"><div class="nd-head"><div><h3>🌍 Alle Staaten</h3><b>Weltpolitik</b>' +
+      '<div class="kv"><span>Staaten</span><b>' + alive.length + '</b></div><div class="kv"><span>Militär der Welt</span><b>' + Math.round(total) + ' (du: ' + Math.round(MZ.natPower(p.nat)) + ')</b></div>' +
+      '<div class="kv"><span>Im Krieg mit dir</span><b>' + MZ.enemiesOf(p.nat).length + '</b></div>' +
+      (pledged ? '<div class="kv"><span>🕊️ Mit Abrüstungsversprechen</span><b>' + pledged + '</b></div>' : '') + '</div></div>' +
+      '<p class="muted">Hier verhandelst du mit allen auf einmal. Einzelne Länder wählst du links aus – dort kannst du Abrüstung fordern, bezahlen oder gemeinsam vereinbaren.</p>' + treatyBox(p) + '</div>';
+  }
   function treatyBox(p) {
     var t = Game.treatyPct || (Game.treatyPct = 0.25), err = E.treatyCheck(p, t);
     return '<div class="treaty"><h3>🕊️ Weltabrüstungskonferenz</h3><p class="muted">Du schlägst allen Staaten vor, gemeinsam abzurüsten. Du baust den gewählten Anteil deiner ganzen Armee ab, die Staaten ohne Krieg ziehen mit (etwas weniger). Dafür: Ansehen und Beziehungen steigen, Sold sinkt. Du versprichst, ' + E.TREATY.months + ' Monate nicht wieder aufzurüsten – wer das Versprechen bricht, blamiert sich vor der ganzen Welt.</p>' +
@@ -757,12 +780,24 @@
   }
   ROOMS.diplo.bind = function (box, p, nat, rerender) {
     $$('[data-nat]', box).forEach(function (b) { b.onclick = function () { rerender(b.dataset.nat); }; });
-    $$('[data-tpct]', box).forEach(function (b) { b.onclick = function () { Game.treatyPct = +b.dataset.tpct; rerender(($('.natbtn.on', box) || {}).dataset.nat); }; });
+    $$('[data-apct]', box).forEach(function (b) { b.onclick = function () { Game.armsPct = +b.dataset.apct; rerender(nat); }; });
+    $$('[data-arms]', box).forEach(function (b) { b.onclick = function () {
+      var r = E.armsOffer(p, nat, Game.armsPct, b.dataset.arms);
+      MZ.Save.autosave(); MZ.MapUI.dirty(); Game.refresh(); rerender(nat);
+      if (r.counter) {
+        var c = r.counter;
+        UI.modal({ title: '🏳️ Gegenangebot von ' + esc(MZ.natShort(nat)), body: '<p>' + esc(r.msg) + '</p><p class="muted">' + (c.deal === 'mutual' ? 'Dann entlässt du ' + E.disarmPlan(p.nat, 'all', c.pct).total + ' Einheiten und versprichst ' + E.ARMS.pledge + ' Monate, nicht aufzurüsten.' : 'Deine Kasse: ' + MZ.fmt(MZ.nat(p.nat).money) + ' ·') + ' Sie entlassen ' + E.disarmPlan(nat, 'all', c.pct).total + ' Einheiten.</p>',
+          buttons: [{ label: 'Ablehnen' }, { label: 'Annehmen', cls: 'primary', onClick: function () { var a = E.armsAccept(p); UI.toast(esc(a.msg), a.ok ? 'good' : 'bad'); MZ.Save.autosave(); MZ.MapUI.dirty(); Game.refresh(); rerender(nat); } }] });
+        return;
+      }
+      UI.toast(esc(r.msg), r.ok ? 'good' : 'bad');
+    }; });
+    $$('[data-tpct]', box).forEach(function (b) { b.onclick = function () { Game.treatyPct = +b.dataset.tpct; rerender('world'); }; });
     $$('[data-treaty]', box).forEach(function (b) { b.onclick = function () {
       var err = E.treatyCheck(p, Game.treatyPct); if (err) { UI.toast(esc(err), 'warn'); return; }
       var pl = E.disarmPlan(p.nat, 'all', Game.treatyPct);
       UI.confirm('🕊️ Konferenz einberufen?', 'Du entlässt ' + pl.total + ' Einheiten (' + Math.round(Game.treatyPct * 100) + ' % deiner Armee) und versprichst, ' + E.TREATY.months + ' Monate nicht aufzurüsten.', 'Unterschreiben', function () {
-        var r = E.treaty(p, Game.treatyPct); UI.toast(esc(r.msg), r.ok ? 'good' : 'bad'); MZ.Save.autosave(); MZ.MapUI.dirty(); Game.refresh(); rerender(($('.natbtn.on', box) || {}).dataset.nat);
+        var r = E.treaty(p, Game.treatyPct); UI.toast(esc(r.msg), r.ok ? 'good' : 'bad'); MZ.Save.autosave(); MZ.MapUI.dirty(); Game.refresh(); rerender('world');
       });
     }; });
     var cur = ($('.natbtn.on', box) || {}).dataset; nat = cur ? cur.nat : nat;

@@ -2,7 +2,7 @@
 (function () {
   var M = MZ.MapUI = {};
   var S = 9 * 225 / MZ.MAP.cols;     // Pixel je Hex-Radius in der Grundebene (Weltkarte bleibt gleich breit)
-  var HW = Math.sqrt(3) * S, RH = 1.5 * S;
+  var HW = Math.sqrt(3) * S, RH = 1.5 * S, OY = (MZ.MAP.imgPad || 0) * S;   // OY: Rand oben/unten, damit kein Hex auf dem Goldrahmen liegt
   var seaAt = {}, cellReg = {}, centers = {}, cells = [], base = null, baseCtx = null, dirty = true;
   var view = { x: 0, y: 0, z: 1 }, canvas, ctx, dpr = 1, imgs = {}, highlight = null, onSelect = null;
   M.sel = null; M.targets = null;
@@ -13,7 +13,7 @@
     return [x, y, w, h];
   }
   M.seaRect = function (id) { return seaRect(id); };
-  function cpos(c, r) { return [(c + 0.5 + (r & 1 ? 0.5 : 0)) * HW, r * RH + S]; }
+  function cpos(c, r) { return [(c + 0.5 + (r & 1 ? 0.5 : 0)) * HW, r * RH + S + OY]; }
   M.init = function (cv, selectCb) {
     canvas = cv; ctx = cv.getContext('2d'); onSelect = selectCb;
     if (!cells.length) {
@@ -30,7 +30,7 @@
       (MZ.MAP.seas || []).forEach(function (z) { centers['s' + z.id] = cpos(Math.floor(z.pc / 1000), z.pc % 1000); seaAt[z.gx + ',' + z.gy] = 's' + z.id; });
     }
     base = {};   // nur noch die Maße der Weltkarte
-    base.width = Math.ceil((MZ.MAP.cols + 1) * HW); base.height = Math.ceil(MZ.MAP.rows * RH + 2 * S);
+    base.width = Math.ceil((MZ.MAP.cols + 1) * HW); base.height = Math.ceil(MZ.MAP.rows * RH + 2 * S + 2 * OY);
     ['map/map_ozean'].forEach(function (k) { var im = new Image(); im.src = MZ.UI.img(k); im.onload = function () { M.draw(); }; imgs[k] = im; });
     MZ.UNIT_ORDER.filter(function (k) { return !MZ.UNITS[k].noimg; }).forEach(function (k) { var im = new Image(); im.src = MZ.UI.img('units/u_' + MZ.UNITS[k].img); imgs['u_' + k] = im; im.onload = function () { M.draw(); }; });
     bindInput();
@@ -308,7 +308,7 @@
   function pick(clientX, clientY) {
     var rect = canvas.getBoundingClientRect();
     var x = (clientX - rect.left + view.x) / view.z, y = (clientY - rect.top + view.y) / view.z;
-    var r = Math.round((y - S) / RH), best = null, bd = 1e9;
+    var r = Math.round((y - S - OY) / RH), best = null, bd = 1e9;
     for (var rr = r - 1; rr <= r + 1; rr++) {
       var c0 = Math.round(x / HW - 0.5 - (rr & 1 ? 0.5 : 0));
       for (var cc = c0 - 1; cc <= c0 + 1; cc++) {

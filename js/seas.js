@@ -15,6 +15,12 @@
   // Spielstand der Seegebiete (ältere Spielstände bekommen sie beim ersten Zugriff)
   S.all = function () {
     var G = MZ.G; if (!G.seas) G.seas = [];
+    // Karte mit neu berechneten Seegebieten: Flotten aus alten Spielständen kehren in den Heimathafen zurück
+    if (G.seasN !== undefined ? G.seasN !== Z.length : G.seas.length > Z.length) {
+      G.seas.forEach(function (z) { if (z.owner && MZ.ucount(z.units) && MZ.nat(z.owner) && MZ.nat(z.owner).alive) { var cap = MZ.reg(MZ.nat(z.owner).capital); if (cap && cap.owner === z.owner) MZ.addUnits(cap.units, z.units); } });
+      G.seas = [];
+    }
+    G.seasN = Z.length;
     for (var i = G.seas.length; i < Z.length; i++) G.seas.push({ id: 's' + i, owner: null, units: {}, moved: {} });
     return G.seas;
   };

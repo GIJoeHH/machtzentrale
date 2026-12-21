@@ -178,6 +178,9 @@ small { display: block; }
 .room-cols { display: grid; grid-template-columns: 1.3fr 1fr; gap: 18px; }
 .treaty { margin-top: 16px; padding: 12px 14px; border: 1px solid rgba(120,200,255,.35); border-radius: 12px; background: rgba(40,90,140,.18); }
 .treaty h3 { margin-top: 0; }
+.arms-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.natbtn.world { border-color: rgba(120,200,255,.5); }
+.natbtn.world .flag { font-size: 1.3em; width: 28px; text-align: center; }
 .room-split { display: grid; grid-template-columns: 240px 1fr; gap: 14px; }
 .actlist { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; margin-top: 8px; }
 .act { display: grid; grid-template-columns: 40px 1fr; grid-template-rows: auto auto auto; text-align: left; background: rgba(20,40,70,.65); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; gap: 0 8px; }

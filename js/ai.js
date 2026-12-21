@@ -49,6 +49,7 @@
   function recruit(id) {
     var gn = MZ.nat(id), inc = E.income(id), up = E.upkeep(id);
     if (gn.money < 8 || up > inc * 0.7) return;
+    if (gn.pledgeUntil && gn.pledgeUntil > MZ.G.turn) return;   // Abrüstungsabkommen: keine neuen Truppen
     var budget = Math.min(gn.money * 0.55, (inc * 0.7 - up) / 0.02);
     var rs = MZ.natRegions(id); if (!rs.length) return;
     var front = rs.filter(function (r) { return enemyBorder(r, id).length; });

@@ -309,6 +309,71 @@
     newsAll('🕊️ Weltabrüstungskonferenz: ' + MZ.natName(p.nat) + ' baut ' + Math.round(pct * 100) + ' % seiner Armee ab. ' + joined + ' Staaten ziehen mit.', 'big');
     return ok('🕊️ Abkommen unterschrieben! Du entlässt ' + mine.total + ' Einheiten (Sold −' + MZ.fmt(saved) + '/Monat), ' + joined + ' Staaten bauen zusammen ' + others + ' Einheiten ab. Versprochen: ' + E.TREATY.months + ' Monate lang nicht wieder aufrüsten.', { mine: mine.total, others: others, joined: joined });
   };
+
+  // ---------- Abrüstung mit einem einzelnen Staat verhandeln ----------
+  // deal: 'demand' (einfach fordern), 'pay' (du zahlst dafür), 'mutual' (beide rüsten gleich viel ab)
+  E.ARMS = { cool: 6, pledge: 12 };
+  E.armsValue = function (natId, pct) { var pl = E.disarmPlan(natId, 'all', pct), v = 0; for (var k in pl.units) v += pl.units[k] * MZ.UNITS[k].cost; return { plan: pl, value: v }; };
+  E.armsPrice = function (nat, pct) { return Math.round(E.armsValue(nat, pct).value * 0.6 + 3); };
+  E.armsCheck = function (p, nat) {
+    if (p.gphase) return 'Außenpolitik macht noch die Regierung.';
+    if (!MZ.nat(nat) || !MZ.nat(nat).alive) return 'Diesen Staat gibt es nicht mehr.';
+    if (MZ.isHumanNat(nat)) return 'Mitspieler entscheiden selbst, ob sie abrüsten – sprecht euch ab!';
+    if (MZ.atWar(p.nat, nat)) return 'Im Krieg verhandelt niemand übers Abrüsten. Erst Frieden schließen!';
+    if (p.ap < 1) return 'Keine Aktionspunkte mehr.';
+    var t = (p.armsAsk || {})[nat];
+    if (t !== undefined && MZ.G.turn - t < E.ARMS.cool) return 'Mit ' + MZ.natShort(nat) + ' hast du gerade erst verhandelt. Wieder in ' + (E.ARMS.cool - (MZ.G.turn - t)) + ' Monat(en).';
+    if (!E.disarmPlan(nat, 'all', 0.5).total) return MZ.natShort(nat) + ' hat kaum Truppen – da gibt es nichts abzurüsten.';
+    return null;
+  };
+  // Wie gern macht der Staat mit? ≥ 1: ja
+  E.armsScore = function (p, nat, pct, deal) {
+    var mine = Math.max(1, MZ.natPower(p.nat)), theirs = Math.max(1, MZ.natPower(nat));
+    var s = MZ.rel(p.nat, nat) / 40 + MZ.clamp(Math.log(mine / theirs) / Math.LN2, -3, 3) * 0.6 - pct * 2 + (MZ.allied(p.nat, nat) ? 1 : 0) + (p.v.ansehen - 50) / 40;
+    if (deal === 'pay') s += 1.6; else if (deal === 'mutual') s += 1.3;
+    return s;
+  };
+  E.armsOffer = function (p, nat, pct, deal) {
+    var err = E.armsCheck(p, nat); if (err) return fail(err);
+    if (deal === 'pay' && MZ.nat(p.nat).money < E.armsPrice(nat, pct)) return fail('Dafür fehlt das Geld (' + MZ.fmt(E.armsPrice(nat, pct)) + ' nötig).');
+    if (deal === 'mutual' && !E.disarmPlan(p.nat, 'all', pct).total) return fail('Du hast selbst nichts, was du abrüsten könntest.');
+    if (deal === 'mutual' && p.pledge) return fail('Du hast schon ein Abrüstungsversprechen laufen.');
+    p.ap--; p.armsAsk = p.armsAsk || {}; p.armsAsk[nat] = MZ.G.turn; delete p.armsCounter;
+    var sc = E.armsScore(p, nat, pct, deal), nm = MZ.natShort(nat);
+    if (sc >= 1) return E.armsDeal(p, nat, pct, deal, deal === 'pay' ? E.armsPrice(nat, pct) : 0);
+    if (deal === 'demand' && sc >= -0.6) {
+      // Gegenangebot: Geld oder gemeinsam abrüsten
+      var mutual = MZ.natPower(nat) >= MZ.natPower(p.nat) * 0.8 && !p.pledge && E.disarmPlan(p.nat, 'all', pct).total;
+      var c = { nat: nat, pct: pct, deal: mutual ? 'mutual' : 'pay', price: mutual ? 0 : E.armsPrice(nat, pct), turn: MZ.G.turn };
+      if (E.armsScore(p, nat, pct, c.deal) < 1) c.price = Math.round(c.price * 1.4 + 2);   // dann wollen sie mehr
+      if (c.deal === 'mutual' && E.armsScore(p, nat, pct, 'mutual') < 1) { c.deal = 'pay'; c.price = Math.round(E.armsPrice(nat, pct) * 1.4 + 2); }
+      p.armsCounter = c;
+      return ok(nm + ' sagt: „Nur wenn ' + (c.deal === 'mutual' ? 'du auch ' + Math.round(pct * 100) + ' % abrüstest.“' : 'du uns ' + MZ.fmt(c.price) + ' zahlst.“'), { counter: c });
+    }
+    if (sc < -1.5) { MZ.addRel(p.nat, nat, -8); return fail(nm + ' ist empört: „Erst rüstet ihr auf, dann wollt ihr uns entwaffnen? Niemals!“ (Beziehung −8)'); }
+    MZ.addRel(p.nat, nat, -2);
+    return fail(nm + ' lehnt ab. Bessere Beziehungen, mehr eigene Stärke oder ein Angebot helfen.');
+  };
+  E.armsAccept = function (p) {
+    var c = p.armsCounter; if (!c || c.turn !== MZ.G.turn) return fail('Das Angebot gilt nicht mehr.');
+    if (c.deal === 'pay' && MZ.nat(p.nat).money < c.price) return fail('Dafür fehlt das Geld (' + MZ.fmt(c.price) + ' nötig).');
+    delete p.armsCounter;
+    return E.armsDeal(p, c.nat, c.pct, c.deal, c.price);
+  };
+  E.armsDeal = function (p, nat, pct, deal, price) {
+    var gn = MZ.nat(nat), nm = MZ.natShort(nat);
+    if (deal === 'pay') { MZ.nat(p.nat).money -= price; gn.money += price; }
+    var theirs = E.disarmPlan(nat, 'all', pct); E.applyDisarm(nat, theirs);
+    gn.pledgeUntil = MZ.G.turn + E.ARMS.pledge;
+    var mine = 0;
+    if (deal === 'mutual') {
+      var pl = E.disarmPlan(p.nat, 'all', pct); E.applyDisarm(p.nat, pl); mine = pl.total;
+      p.pledge = { until: MZ.G.turn + E.ARMS.pledge, cap: Math.round(MZ.natPower(p.nat) * E.TREATY.slack + 5), pct: pct, with: nat };
+    }
+    MZ.addRel(p.nat, nat, 6); E.vadd(p, 'ansehen', 2);
+    news(p, '🏳️ Abrüstungsabkommen mit ' + MZ.natName(nat) + ': Sie entlassen ' + theirs.total + ' Einheiten' + (mine ? ', du ' + mine : '') + (price ? ' – für ' + MZ.fmt(price) : '') + '.', 'good');
+    return ok('🤝 Abgemacht! ' + nm + ' entlässt ' + theirs.total + ' Einheiten und rüstet ' + E.ARMS.pledge + ' Monate nicht auf.' + (mine ? ' Du entlässt ' + mine + ' Einheiten und versprichst dasselbe.' : '') + (price ? ' Du hast ' + MZ.fmt(price) + ' gezahlt.' : ''), { deal: true, theirs: theirs.total, mine: mine });
+  };
   // monatlich: Verpflichtung einhalten?
   E.pledgeMonth = function (p) {
     var pl = p.pledge; if (!pl) return;

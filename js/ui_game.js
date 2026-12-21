@@ -363,7 +363,11 @@
       if (t) { if (t.ship) Game.seaDialog(mode.from, rid); else Game.moveDialog(mode.from, rid); return; }
       if (rid === mode.from) { mode = null; MZ.MapUI.targets = null; Game.refresh(); return; }
       var tr = MZ.isSea(rid) ? MZ.Sea.get(rid) : MZ.reg(rid);
-      if (MZ.isSea(rid) && tr.owner && tr.owner !== p.nat && !MZ.atWar(p.nat, tr.owner)) UI.toast('Dort liegt die Flotte von ' + esc(MZ.natName(tr.owner)) + '. Mit ihnen herrscht kein Krieg.', 'warn');
+      var fr0 = MZ.isSea(mode.from) ? null : MZ.reg(mode.from);
+      if (fr0 && !MZ.isSea(rid) && MZ.isOceanLink(mode.from, rid) && (tr.owner === p.nat || MZ.atWar(p.nat, tr.owner))) {
+        var shipsAll = MZ.SHIPS.reduce(function (s, k) { return s + (fr0.units[k] || 0); }, 0);
+        UI.toast(shipsAll ? '🚢 Deine Schiffe in ' + esc(MZ.regName(mode.from)) + ' sind diesen Monat schon gefahren oder gerade erst gebaut. Über den Ozean geht es erst nächsten Monat.' : '🚢 Über den Ozean geht es nur mit Schiff: Stell in ' + esc(MZ.regName(mode.from)) + ' erst eine Fregatte oder einen Flugzeugträger auf.', 'warn');
+      } else if (MZ.isSea(rid) && tr.owner && tr.owner !== p.nat && !MZ.atWar(p.nat, tr.owner)) UI.toast('Dort liegt die Flotte von ' + esc(MZ.natName(tr.owner)) + '. Mit ihnen herrscht kein Krieg.', 'warn');
       else if (!MZ.isSea(rid) && !MZ.isSea(mode.from) && MZ.linked(mode.from, rid) && tr.owner !== p.nat && !MZ.atWar(p.nat, tr.owner)) {
         UI.toast('Mit ' + esc(MZ.natName(tr.owner)) + ' herrscht kein Krieg. Kriegserklärung gibt es in der Diplomatie.', 'warn');
       }

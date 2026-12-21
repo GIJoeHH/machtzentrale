@@ -240,6 +240,86 @@
     var saved = before - E.upkeep(p.nat);
     return ok(n + ' Einheit' + (n > 1 ? 'en' : '') + ' in ' + MZ.regName(rid) + ' entlassen. Ausrüstung verkauft: +' + MZ.fmt(refund) + (saved > 0.005 ? ', Sold spart ' + MZ.fmt(saved) + ' pro Monat.' : '.'), { refund: refund, saved: saved });
   };
+
+  // ---------- Abrüstung ----------
+  // Plan: in jeder Region den Anteil pct einer Sorte (oder aller Truppen) abbauen. Jede Region behält mindestens eine Einheit.
+  E.disarmPlan = function (natId, type, pct) {
+    var plan = [], total = 0, rem = {};
+    pct = MZ.clamp(+pct || 0, 0, 1);
+    MZ.natRegions(natId).forEach(function (r) {
+      var cut = {}, n = 0;
+      Object.keys(r.units).forEach(function (k) {
+        if (!(r.units[k] > 0) || MZ.UNITS[k].orbit) return;
+        if (type !== 'all' && k !== type) return;
+        var c = Math.round(r.units[k] * pct); if (c > 0) { cut[k] = c; n += c; }
+      });
+      if (!n) return;
+      // mindestens eine Einheit bleibt stehen: die billigste zurückgeben
+      if (MZ.ucount(r.units) - n < 1) {
+        var k0 = Object.keys(cut).sort(function (a, b) { return MZ.UNITS[a].cost - MZ.UNITS[b].cost; })[0];
+        cut[k0]--; n--; if (!cut[k0]) delete cut[k0];
+      }
+      if (!n) return;
+      plan.push({ rid: r.id, units: cut }); total += n; MZ.addUnits(rem, cut);
+    });
+    return { regions: plan, total: total, units: rem, refund: E.disbandRefund(rem) };
+  };
+  E.applyDisarm = function (natId, plan) {
+    var before = E.upkeep(natId);
+    plan.regions.forEach(function (x) {
+      var r = MZ.reg(x.rid); MZ.addUnits(r.units, x.units, -1);
+      for (var k in x.units) { if (r.moved[k]) r.moved[k] = Math.min(r.moved[k], r.units[k] || 0); if (!r.units[k]) { delete r.units[k]; delete r.moved[k]; } }
+    });
+    MZ.nat(natId).money += plan.refund;
+    return before - E.upkeep(natId);
+  };
+  E.disarm = function (p, type, pct) {
+    var plan = E.disarmPlan(p.nat, type, pct);
+    if (!plan.total) return fail('Da gibt es nichts abzubauen.');
+    var saved = E.applyDisarm(p.nat, plan);
+    return ok('🏳️ Abgerüstet: ' + plan.total + ' Einheit' + (plan.total > 1 ? 'en' : '') + ' im ganzen Land entlassen.' + (plan.refund ? ' Erlös +' + MZ.fmt(plan.refund) + ',' : '') + ' Sold spart ' + MZ.fmt(saved) + ' pro Monat.', { plan: plan, saved: saved });
+  };
+  // Weltabrüstungskonferenz: alle bauen ab, du verpflichtest dich für 12 Monate, nicht wieder aufzurüsten
+  E.TREATY = { months: 12, every: 12, aiShare: 0.7, slack: 1.15 };
+  E.treatyCheck = function (p, pct) {
+    if (p.gphase) return 'Außenpolitik macht noch die Regierung.';
+    if (p.ap < 1) return 'Keine Aktionspunkte mehr.';
+    if (MZ.enemiesOf(p.nat).length) return 'Mitten im Krieg glaubt dir niemand. Erst Frieden schließen!';
+    if (p.pledge && p.pledge.until > MZ.G.turn) return 'Deine Abrüstungsverpflichtung läuft noch.';
+    if (p.treatyAt !== undefined && MZ.G.turn - p.treatyAt < E.TREATY.every) return 'Die nächste Konferenz gibt es erst in ' + (E.TREATY.every - (MZ.G.turn - p.treatyAt)) + ' Monat(en).';
+    if (!(pct > 0)) return 'Wie viel willst du abrüsten?';
+    return null;
+  };
+  E.treaty = function (p, pct) {
+    var err = E.treatyCheck(p, pct); if (err) return fail(err);
+    var mine = E.disarmPlan(p.nat, 'all', pct);
+    if (!mine.total) return fail('Du hast nichts, was du abrüsten könntest.');
+    p.ap--;
+    var saved = E.applyDisarm(p.nat, mine), others = 0, joined = 0;
+    Object.keys(MZ.G.nations).forEach(function (id) {
+      var gn = MZ.nat(id);
+      if (id === p.nat || !gn.alive || MZ.isHumanNat(id) || MZ.enemiesOf(id).length) return;
+      var pl = E.disarmPlan(id, 'all', pct * E.TREATY.aiShare);
+      if (pl.total) { E.applyDisarm(id, pl); others += pl.total; joined++; }
+      MZ.addRel(p.nat, id, pct * 20);
+    });
+    E.vadd(p, 'ansehen', Math.round(pct * 24)); E.vadd(p, 'volk', Math.round(pct * 6));
+    p.pledge = { until: MZ.G.turn + E.TREATY.months, cap: Math.round(MZ.natPower(p.nat) * E.TREATY.slack + 5), pct: pct };
+    p.treatyAt = MZ.G.turn;
+    newsAll('🕊️ Weltabrüstungskonferenz: ' + MZ.natName(p.nat) + ' baut ' + Math.round(pct * 100) + ' % seiner Armee ab. ' + joined + ' Staaten ziehen mit.', 'big');
+    return ok('🕊️ Abkommen unterschrieben! Du entlässt ' + mine.total + ' Einheiten (Sold −' + MZ.fmt(saved) + '/Monat), ' + joined + ' Staaten bauen zusammen ' + others + ' Einheiten ab. Versprochen: ' + E.TREATY.months + ' Monate lang nicht wieder aufrüsten.', { mine: mine.total, others: others, joined: joined });
+  };
+  // monatlich: Verpflichtung einhalten?
+  E.pledgeMonth = function (p) {
+    var pl = p.pledge; if (!pl) return;
+    if (MZ.natPower(p.nat) > pl.cap) {
+      E.vadd(p, 'ansehen', -15);
+      Object.keys(MZ.G.nations).forEach(function (id) { if (id !== p.nat && MZ.nat(id).alive && !MZ.isHumanNat(id)) MZ.addRel(p.nat, id, -12); });
+      news(p, '💢 Abrüstungsversprechen gebrochen! Du hast wieder aufgerüstet. Die Welt ist empört (Ansehen −15, alle Beziehungen −12).', 'bad');
+      delete p.pledge; return;
+    }
+    if (MZ.G.turn + 1 >= pl.until) { E.vadd(p, 'ansehen', 5); news(p, '🕊️ Abrüstungsversprechen gehalten! Die Welt vertraut dir (Ansehen +5). Du darfst wieder aufrüsten.', 'good'); delete p.pledge; }
+  };
   // Pleite: Statt sofort zu verlieren, laufen unbezahlte Soldaten davon – zuerst die billigsten, aus den größten Stapeln
   E.desert = function (p) {
     var natId = p.nat, inc = E.income(natId), target = Math.max(1, inc * 0.15), gone = 0, guard = 0;
@@ -353,7 +433,7 @@
   };
   E.draftCities = function (p) { return MZ.natRegions(p.nat).filter(function (r) { return r.unrest <= 50; }); };
   E.draftMonth = function (p) {
-    if (!p.draft || p.gphase) return 0;
+    if (!p.draft || p.gphase || p.pledge) return 0;   // während eines Abrüstungsversprechens ruht die Einberufung
     E.vadd(p, 'volk', -E.DRAFT.volk * (p.mode === 'junior' ? 0.5 : 1));
     if ((MZ.G.turn - (p.draftSince || 0)) % E.DRAFT.every !== E.DRAFT.every - 1) return 0;
     var n = 0;
@@ -748,6 +828,7 @@
       var gn = MZ.nat(p.nat);
       E.vadd(p, 'geheim', 3 + minBonus(p, 'geheim') * 10 + (p.role === 'general' ? 1 : 0));
       E.draftMonth(p);
+      E.pledgeMonth(p);
       var wars = MZ.enemiesOf(p.nat).length;
       var dv = MZ.TAX[p.tax].volk - wars * (p.mode === 'junior' ? 0.5 : 1.2) + (50 - p.v.volk) / 25 + minBonus(p, 'innen') * 5;
       if (gn.money < 0) dv -= 2;

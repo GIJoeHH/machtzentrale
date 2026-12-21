@@ -670,7 +670,20 @@
     if (!p.gphase) {
       var dc = E.draftCities(p).length;
       h += '<h3>🎖️ Wehrpflicht</h3><div class="seg" id="draft"><button class="' + (p.draft ? '' : 'on') + '" data-draft="0">Aus</button><button class="' + (p.draft ? 'on' : '') + '" data-draft="1">An</button></div>' +
-        '<p class="muted">Alle ' + E.DRAFT.every + ' Monate rückt in jeder deiner Regionen (jetzt ' + dc + ', außer bei großen Unruhen) eine Infanterie-Einheit ein – bis dort ' + E.DRAFT.max + ' Einheiten stehen. Kostet jeden Monat etwas Zustimmung im Volk (−' + (p.mode === 'junior' ? E.DRAFT.volk / 2 : E.DRAFT.volk) + ').</p>';
+        '<p class="muted">Alle ' + E.DRAFT.every + ' Monate rückt in jeder deiner Regionen (jetzt ' + dc + ', außer bei großen Unruhen) eine Infanterie-Einheit ein – bis dort ' + E.DRAFT.max + ' Einheiten stehen. Kostet jeden Monat etwas Zustimmung im Volk (−' + (p.mode === 'junior' ? E.DRAFT.volk / 2 : E.DRAFT.volk) + ').' + (p.pledge ? ' <b>Ruht gerade wegen deines Abrüstungsversprechens.</b>' : '') + '</p>';
+    }
+
+    if (!p.gphase) {
+      var dt = Game.disarmSel || (Game.disarmSel = { type: 'inf', pct: 0.5 });
+      var have = {}; MZ.natRegions(p.nat).forEach(function (r) { for (var k in r.units) if (r.units[k] > 0 && !MZ.UNITS[k].orbit) have[k] = (have[k] || 0) + r.units[k]; });
+      if (dt.type !== 'all' && !have[dt.type]) dt.type = 'all';
+      var dp = E.disarmPlan(p.nat, dt.type, dt.pct);
+      h += '<h3>🏳️ Abrüstung</h3><div class="seg" id="dis-type"><button class="' + (dt.type === 'all' ? 'on' : '') + '" data-dtype="all">Alle Truppen</button>' +
+        MZ.UNIT_ORDER.filter(function (k) { return have[k]; }).map(function (k) { return '<button class="' + (dt.type === k ? 'on' : '') + '" data-dtype="' + k + '">' + MZ.UNITS[k].name + ' (' + have[k] + ')</button>'; }).join('') + '</div>' +
+        '<div class="seg" id="dis-pct" style="margin-top:6px">' + [0.25, 0.5, 0.75, 1].map(function (x) { return '<button class="' + (dt.pct === x ? 'on' : '') + '" data-dpct="' + x + '">' + Math.round(x * 100) + ' %</button>'; }).join('') + '</div>' +
+        '<p class="muted">' + (dp.total ? 'Im ganzen Land werden <b>' + dp.total + '</b> Einheiten entlassen (jede Region behält mindestens eine). ' + (dp.refund ? 'Erlös <b>+' + MZ.fmt(dp.refund) + '</b>, d' : 'D') + 'er Sold sinkt.' : 'Da gibt es nichts abzubauen.') +
+        (p.pledge ? '<br>🕊️ Abrüstungsversprechen bis ' + MZ.dateStr(p.pledge.until) + ': Militär höchstens ' + p.pledge.cap + ' (jetzt ' + Math.round(MZ.natPower(p.nat)) + ').' : '') + '</p>' +
+        '<button class="btn" data-disarm="1"' + (dp.total ? '' : ' disabled') + '>🏳️ Jetzt abrüsten</button>';
     }
     h += '<h3>Deine Werte</h3>' + vals(p).map(function (v) { return '<div class="vrow"><span>' + v.icon + ' ' + v.name + '</span>' + UI.bar(p.v[v.k], v.max || 100, v.col) + '<b>' + Math.round(p.v[v.k]) + '</b></div>'; }).join('') +
       '<p class="muted small">👥 Volk 0 → Revolution · ' + (p.mode !== 'junior' ? '🎩 Elite 0 → Putsch · ' : '') + 'Kasse lange im Minus → Bankrott' + (p.role === 'kanzler' ? ' · Alle 4 Jahre Wahlen' : '') + '</p></div></div>';
@@ -685,6 +698,14 @@
     }; });
     $$('[data-draft]', box).forEach(function (b) { b.onclick = function () { var r = E.setDraft(p, b.dataset.draft === '1'); UI.toast(esc(r.msg), r.ok ? 'good' : 'bad'); MZ.Save.autosave(); Game.refresh(); rerender(); }; });
     $$('[data-tax]', box).forEach(function (b) { b.onclick = function () { E.setTax(p, b.dataset.tax); Game.refresh(); rerender(); }; });
+    $$('[data-dtype]', box).forEach(function (b) { b.onclick = function () { Game.disarmSel.type = b.dataset.dtype; rerender(); }; });
+    $$('[data-dpct]', box).forEach(function (b) { b.onclick = function () { Game.disarmSel.pct = +b.dataset.dpct; rerender(); }; });
+    $$('[data-disarm]', box).forEach(function (b) { b.onclick = function () {
+      var dt = Game.disarmSel, pl = E.disarmPlan(p.nat, dt.type, dt.pct);
+      UI.confirm('🏳️ Abrüsten?', pl.total + ' Einheiten (' + (dt.type === 'all' ? 'alle Sorten' : MZ.UNITS[dt.type].name) + ', ' + Math.round(dt.pct * 100) + ' %) werden entlassen. Das lässt sich nicht rückgängig machen.' + (p.pledge ? '' : ''), 'Abrüsten', function () {
+        var r = E.disarm(p, dt.type, dt.pct); UI.toast(esc(r.msg), r.ok ? 'good' : 'bad'); MZ.Save.autosave(); MZ.MapUI.dirty(); Game.refresh(); rerender();
+      });
+    }; });
   };
   ROOMS.kabinett = function (p) {
     var h = roomHead('kabinett', '🪑 Kabinett');
@@ -723,11 +744,27 @@
       if ((k === 'frieden') !== MZ.atWar(p.nat, nat) && (k === 'frieden' || k === 'krieg')) { if (k === 'frieden') return ''; }
       if (k === 'krieg' && MZ.atWar(p.nat, nat)) return '';
       return '<button class="act' + (err ? ' dis' : '') + (k === 'krieg' ? ' danger' : '') + '" data-d="' + k + '"' + (err ? ' title="' + esc(err) + '"' : '') + '><span class="ai">' + a.icon + '</span><b>' + a.name + '</b><small>' + a.desc + '</small><em>' + (cost ? MZ.fmt(cost) + ' · ' : '') + '1 AP</em></button>';
-    }).join('') + '</div></div></div>';
+    }).join('') + '</div>' + treatyBox(p) + '</div></div>';
     return h;
   };
+  function treatyBox(p) {
+    var t = Game.treatyPct || (Game.treatyPct = 0.25), err = E.treatyCheck(p, t);
+    return '<div class="treaty"><h3>🕊️ Weltabrüstungskonferenz</h3><p class="muted">Du schlägst allen Staaten vor, gemeinsam abzurüsten. Du baust den gewählten Anteil deiner ganzen Armee ab, die Staaten ohne Krieg ziehen mit (etwas weniger). Dafür: Ansehen und Beziehungen steigen, Sold sinkt. Du versprichst, ' + E.TREATY.months + ' Monate nicht wieder aufzurüsten – wer das Versprechen bricht, blamiert sich vor der ganzen Welt.</p>' +
+      '<div class="seg">' + [0.25, 0.5].map(function (x) { return '<button class="' + (t === x ? 'on' : '') + '" data-tpct="' + x + '">' + Math.round(x * 100) + ' % abrüsten</button>'; }).join('') + '</div> ' +
+      '<button class="btn' + (err ? '' : ' primary') + '" data-treaty="1"' + (err ? ' title="' + esc(err) + '"' : '') + '>🕊️ Konferenz einberufen <small>1 AP</small></button>' +
+      (err ? '<p class="muted small">' + esc(err) + '</p>' : '') +
+      (p.pledge ? '<p class="small">🕊️ Versprechen läuft bis ' + MZ.dateStr(p.pledge.until) + ': Militär höchstens ' + p.pledge.cap + ' (jetzt ' + Math.round(MZ.natPower(p.nat)) + ').</p>' : '') + '</div>';
+  }
   ROOMS.diplo.bind = function (box, p, nat, rerender) {
     $$('[data-nat]', box).forEach(function (b) { b.onclick = function () { rerender(b.dataset.nat); }; });
+    $$('[data-tpct]', box).forEach(function (b) { b.onclick = function () { Game.treatyPct = +b.dataset.tpct; rerender(($('.natbtn.on', box) || {}).dataset.nat); }; });
+    $$('[data-treaty]', box).forEach(function (b) { b.onclick = function () {
+      var err = E.treatyCheck(p, Game.treatyPct); if (err) { UI.toast(esc(err), 'warn'); return; }
+      var pl = E.disarmPlan(p.nat, 'all', Game.treatyPct);
+      UI.confirm('🕊️ Konferenz einberufen?', 'Du entlässt ' + pl.total + ' Einheiten (' + Math.round(Game.treatyPct * 100) + ' % deiner Armee) und versprichst, ' + E.TREATY.months + ' Monate nicht aufzurüsten.', 'Unterschreiben', function () {
+        var r = E.treaty(p, Game.treatyPct); UI.toast(esc(r.msg), r.ok ? 'good' : 'bad'); MZ.Save.autosave(); MZ.MapUI.dirty(); Game.refresh(); rerender(($('.natbtn.on', box) || {}).dataset.nat);
+      });
+    }; });
     var cur = ($('.natbtn.on', box) || {}).dataset; nat = cur ? cur.nat : nat;
     $$('[data-d]', box).forEach(function (b) { b.onclick = function () {
       var act = b.dataset.d, err = E.diploCheck(p, act, nat);

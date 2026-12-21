@@ -638,7 +638,7 @@
     if (!p.gphase) {
       var dc = E.draftCities(p).length;
       h += '<h3>🎖️ Wehrpflicht</h3><div class="seg" id="draft"><button class="' + (p.draft ? '' : 'on') + '" data-draft="0">Aus</button><button class="' + (p.draft ? 'on' : '') + '" data-draft="1">An</button></div>' +
-        '<p class="muted">Alle ' + E.DRAFT.every + ' Monate rückt in jeder Stadt (Hauptstadt und ausgebaute Regionen, jetzt ' + dc + ') eine Infanterie-Einheit ein – bis dort ' + E.DRAFT.max + ' Einheiten stehen. Kostet jeden Monat etwas Zustimmung im Volk (−' + (p.mode === 'junior' ? E.DRAFT.volk / 2 : E.DRAFT.volk) + ').</p>';
+        '<p class="muted">Alle ' + E.DRAFT.every + ' Monate rückt in jeder deiner Regionen (jetzt ' + dc + ', außer bei großen Unruhen) eine Infanterie-Einheit ein – bis dort ' + E.DRAFT.max + ' Einheiten stehen. Kostet jeden Monat etwas Zustimmung im Volk (−' + (p.mode === 'junior' ? E.DRAFT.volk / 2 : E.DRAFT.volk) + ').</p>';
     }
     h += '<h3>Deine Werte</h3>' + vals(p).map(function (v) { return '<div class="vrow"><span>' + v.icon + ' ' + v.name + '</span>' + UI.bar(p.v[v.k], v.max || 100, v.col) + '<b>' + Math.round(p.v[v.k]) + '</b></div>'; }).join('') +
       '<p class="muted small">👥 Volk 0 → Revolution · ' + (p.mode !== 'junior' ? '🎩 Elite 0 → Putsch · ' : '') + 'Kasse lange im Minus → Bankrott' + (p.role === 'kanzler' ? ' · Alle 4 Jahre Wahlen' : '') + '</p></div></div>';

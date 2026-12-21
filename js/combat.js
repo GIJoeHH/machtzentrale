@@ -65,11 +65,23 @@
     var du = MZ.clone(o.defUnits || {});
     if (!MZ.ucount(du) && !b.naval) { du = { inf: 1 }; b.militia = true; }
     addSide(b, 'def', du);
+    applyDmg(b, 'att', o.attDmg); applyDmg(b, 'def', o.defDmg);
     deployReserve(b, 'att'); deployReserve(b, 'def');
     b.units.forEach(function (u) { if (u.side === 'att') { u.moved = false; u.acted = false; } });
     return b;
   };
   function has(u, k) { return u && u[k] > 0; }
+  // Schäden aus früheren Schlachten (fehlende Trefferpunkte je Typ) auf die Einheiten verteilen; jede behält mindestens 1
+  function applyDmg(b, side, dmg) {
+    if (!dmg) return;
+    for (var k in dmg) {
+      var left = Math.round(dmg[k]) || 0, us = b.reserve[side].concat(b.units).filter(function (u) { return u.side === side && u.type === k; });
+      for (var i = 0; left > 0 && us.length; i = (i + 1) % us.length) {
+        var u = us[i]; if (u.hp > 1) { u.hp--; left--; }
+        if (us.every(function (x) { return x.hp <= 1; })) break;
+      }
+    }
+  }
   function addSide(b, side, units) {
     MZ.UNIT_ORDER.forEach(function (k) {
       var n = units[k] || 0;
@@ -275,7 +287,8 @@
   B.result = function (b) {
     function left(side) { var o = {}; b.units.concat(b.reserve[side]).forEach(function (u) { if (u.side === side && u.hp > 0) o[u.type] = (o[u.type] || 0) + 1; }); return o; }
     var dl = left('def'); if (b.militia && b.winner === 'def') { /* Bürgerwehr bleibt als Garnison */ }
-    return { winner: b.winner, attLeft: left('att'), defLeft: dl, rounds: b.round, log: b.log };
+    function dmg(side) { var o = {}; b.units.concat(b.reserve[side]).forEach(function (u) { if (u.side === side && u.hp > 0 && u.hp < MZ.UNITS[u.type].hp) o[u.type] = (o[u.type] || 0) + MZ.UNITS[u.type].hp - u.hp; }); return o; }
+    return { winner: b.winner, attLeft: left('att'), defLeft: dl, attDmg: dmg('att'), defDmg: dmg('def'), rounds: b.round, log: b.log };
   };
   // Schnelle Abschätzung ohne Raster (für die KI-Planung)
   B.estimate = function (att, def, terr) {

@@ -240,6 +240,7 @@
     h += '<div class="kv"><span>Wirtschaft</span><b>' + MZ.fmt(E.regionIncome(r)) + '/Monat' + (r.dev ? ' · Ausbau ' + r.dev + '/5' : '') + '</b></div>';
     if (r.hub) h += '<div class="kv"><span>Flugfeld</span><b>✈️ Luftverlade-Hub</b></div>';
     if (MZ.Sea && MZ.Sea.blockaded(rid)) h += '<div class="kv warn"><span>⚓ Seeblockade</span><b>Einnahmen −' + Math.round((1 - MZ.Sea.BLOCKADE) * 100) + ' %</b></div>';
+    if (MZ.Sea && own && MZ.Sea.health(r) < 100) h += '<div class="kv"><span>🔧 Schiffe in der Werft</span><b>' + MZ.Sea.health(r) + ' % – nächsten Monat besser</b></div>';
     if (r.unrest > 0) h += '<div class="kv warn"><span>Unruhe</span><b>' + Math.round(r.unrest) + ' %</b></div>';
     h += '<h4>Truppen</h4>' + (visible ? unitList(r.units) : '<div class="muted">🌫️ Unbekannt – schick Spione oder rücke näher heran.</div>');
     if (own) {
@@ -276,6 +277,8 @@
     var h = '<div class="side-head">' + (has ? UI.flag(z.owner) : '<span class="sea-ico">🌊</span>') + '<div><h3>' + esc(m.name) + '</h3><small>Seegebiet' + (has ? ' · Flotte von ' + esc(MZ.natName(z.owner)) : ' · frei') + '</small></div><button class="xbtn" data-act="desel">✕</button></div>';
     var coast = m.coast.map(function (o) { return MZ.regName(o); });
     h += '<div class="kv"><span>Küsten</span><b>' + (coast.length ? esc(coast.slice(0, 4).join(', ')) + (coast.length > 4 ? ' …' : '') : 'offenes Meer') + '</b></div>';
+    var hl0 = has ? MZ.Sea.health(z) : 100;
+    if (has && visible && hl0 < 100) h += '<div class="kv ' + (hl0 < 50 ? 'warn' : '') + '"><span>🔧 Zustand</span><b>' + hl0 + ' % – Reparatur nur im eigenen Hafen (' + Math.round(MZ.Sea.REPAIR * 100) + ' % pro Monat)</b></div>';
     h += '<h4>Flotte</h4>' + (!has ? '<div class="muted">Hier liegt keine Flotte. Schiffe fahren aus einem Hafen (Küstenregion) hierher – bis zu ' + MZ.Sea.REACH + ' Seegebiete pro Monat.</div>' : visible ? unitList(z.units) : '<div class="muted">🌫️ Unbekannt – schick Spione oder fahr näher heran.</div>');
     if (own) {
       var mv = MZ.ucount(MZ.Sea.movableShips(z));

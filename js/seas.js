@@ -26,7 +26,28 @@
   S.ships = function (u) { var o = {}; for (var k in u) if (u[k] > 0 && S.isShip(k)) o[k] = u[k]; return o; };
   S.movableShips = function (pl) { var o = {}; for (var k in pl.units) if (S.isShip(k) && E.movable(pl, k) > 0) o[k] = E.movable(pl, k); return o; };
   S.fleetsOf = function (nat) { return S.all().filter(function (z) { return z.owner === nat && MZ.ucount(z.units); }); };
-  S.tidy = function (z) { if (z && MZ.isSea(z.id) && !MZ.ucount(z.units)) { z.owner = null; z.units = {}; z.moved = {}; } };
+  // ---------- Schäden: fehlende Trefferpunkte je Schiffstyp (pl.dmg) ----------
+  S.REPAIR = 0.5;            // Anteil der vollen Stärke, der pro Monat im eigenen Hafen repariert wird
+  S.clampDmg = function (pl) {
+    if (!pl.dmg) return;
+    for (var k in pl.dmg) { var mx = ((MZ.UNITS[k].hp || 1) - 1) * (pl.units[k] || 0); pl.dmg[k] = Math.min(pl.dmg[k], mx); if (!(pl.dmg[k] > 0)) delete pl.dmg[k]; }
+  };
+  // n Schiffe vom Typ k verlassen pl: Schaden anteilig mitnehmen
+  S.takeDmg = function (pl, units) {
+    var out = {}; if (!pl.dmg) return out;
+    for (var k in units) { var n = pl.units[k] || 0, d = pl.dmg[k] || 0; if (!n || !d) continue; var x = Math.round(d * Math.min(1, units[k] / n)); if (x) { out[k] = x; pl.dmg[k] = d - x; } }
+    S.clampDmg(pl); return out;
+  };
+  S.addDmg = function (pl, d) { if (!d) return; pl.dmg = pl.dmg || {}; for (var k in d) pl.dmg[k] = (pl.dmg[k] || 0) + d[k]; S.clampDmg(pl); };
+  // Zustand in Prozent (100 = unbeschädigt)
+  S.health = function (pl) {
+    var full = 0, miss = 0; for (var k in pl.units) if (S.isShip(k)) { full += MZ.UNITS[k].hp * pl.units[k]; miss += (pl.dmg && pl.dmg[k]) || 0; }
+    return full ? Math.round(100 * (full - miss) / full) : 100;
+  };
+  S.repair = function (nat) {
+    MZ.natRegions(nat).forEach(function (r) { if (!r.dmg) return; for (var k in r.dmg) r.dmg[k] = Math.max(0, r.dmg[k] - Math.ceil(MZ.UNITS[k].hp * (r.units[k] || 0) * S.REPAIR)); S.clampDmg(r); });
+  };
+  S.tidy = function (z) { if (z && MZ.isSea(z.id) && !MZ.ucount(z.units)) { z.owner = null; z.units = {}; z.moved = {}; z.dmg = {}; } };
   S.hostile = function (z, nat) { return !!z.owner && z.owner !== nat && MZ.ucount(z.units) > 0; };
 
   // Direkte Nachbarn: vom Hafen ins angrenzende Seegebiet, von dort in Nachbargebiete und an die Küsten
@@ -75,10 +96,12 @@
     if (!MZ.isSea(to) && b.owner !== nat) return fail('Schiffe legen nur in eigenen Häfen an.');
     if (MZ.isSea(to) && S.hostile(b, nat)) {
       if (!MZ.atWar(nat, b.owner)) return fail('Dort liegt die Flotte von ' + MZ.natName(b.owner) + '. Mit ihnen herrscht kein Krieg.');
-      MZ.addUnits(a.units, units, -1); S.tidy(a);
-      return ok('Seeschlacht!', { battle: { sea: true, naval: true, attNat: nat, defNat: b.owner, from: from, to: to, attUnits: MZ.clone(units), defUnits: MZ.clone(b.units) } });
+      var ad = S.takeDmg(a, units);
+      MZ.addUnits(a.units, units, -1); S.clampDmg(a); S.tidy(a);
+      return ok('Seeschlacht!', { battle: { sea: true, naval: true, attNat: nat, defNat: b.owner, from: from, to: to, attUnits: MZ.clone(units), defUnits: MZ.clone(b.units), attDmg: ad, defDmg: MZ.clone(b.dmg || {}) } });
     }
-    MZ.addUnits(a.units, units, -1); MZ.addUnits(b.units, units); MZ.addUnits(b.moved, units);
+    var md = S.takeDmg(a, units);
+    MZ.addUnits(a.units, units, -1); MZ.addUnits(b.units, units); MZ.addUnits(b.moved, units); S.clampDmg(a); S.addDmg(b, md);
     if (MZ.isSea(to)) b.owner = nat;
     S.tidy(a);
     return ok(MZ.isSea(to) ? 'Die Flotte ist im Seegebiet ' + MZ.regName(to) + '.' : 'Die Flotte liegt jetzt im Hafen von ' + MZ.regName(to) + '.');
@@ -89,16 +112,16 @@
     var z = S.get(bt.to), a = S.place(bt.from), name = MZ.regName(bt.to);
     var attP = MZ.playerOfNat(bt.attNat), defP = MZ.playerOfNat(bt.defNat);
     if (res.winner === 'att') {
-      z.owner = bt.attNat; z.units = S.ships(res.attLeft); z.moved = MZ.clone(z.units); S.tidy(z);
+      z.owner = bt.attNat; z.units = S.ships(res.attLeft); z.moved = MZ.clone(z.units); z.dmg = {}; S.addDmg(z, res.attDmg); S.tidy(z);
       if (attP) { attP.stats.battlesWon++; E.news(attP, '⚓ Seeschlacht gewonnen! ' + name + ' gehört jetzt deiner Flotte.', 'good'); E.vadd(attP, 'volk', 2); }
       if (defP) { defP.stats.battlesLost++; E.news(defP, '⚓ Unsere Flotte im ' + name + ' wurde von ' + MZ.natName(bt.attNat) + ' versenkt!', 'bad'); E.vadd(defP, 'volk', -3); }
     } else {
-      z.units = S.ships(res.defLeft); S.tidy(z);
+      z.units = S.ships(res.defLeft); z.dmg = {}; S.addDmg(z, res.defDmg); S.tidy(z);
       var back = S.ships(res.attLeft);
       if (MZ.ucount(back)) {
         if (a.owner === bt.attNat || (MZ.isSea(bt.from) && !S.hostile(a, bt.attNat))) {
           if (MZ.isSea(bt.from)) a.owner = bt.attNat;
-          MZ.addUnits(a.units, back); MZ.addUnits(a.moved, back);
+          MZ.addUnits(a.units, back); MZ.addUnits(a.moved, back); S.addDmg(a, res.attDmg);
         }
       }
       if (attP) { attP.stats.battlesLost++; E.news(attP, '⚓ Die Seeschlacht im ' + name + ' ist verloren.', 'bad'); E.vadd(attP, 'volk', -2); }
@@ -126,7 +149,7 @@
   var natPower = MZ.natPower;
   MZ.natPower = function (natId) { return natPower(natId) + MZ.sum(S.fleetsOf(natId), function (z) { return MZ.upower(z.units); }); };
   var startPlayerTurn = E.startPlayerTurn;
-  E.startPlayerTurn = function (p) { S.all().forEach(function (z) { if (z.owner === p.nat) z.moved = {}; }); return startPlayerTurn(p); };
+  E.startPlayerTurn = function (p) { S.all().forEach(function (z) { if (z.owner === p.nat) z.moved = {}; }); if (MZ.G.turn > 0) S.repair(p.nat); return startPlayerTurn(p); };
   var annex = E.annex;
   E.annex = function (natId, toNat, how) { S.all().forEach(function (z) { if (z.owner === natId) { z.owner = toNat; z.moved = MZ.clone(z.units); } }); return annex(natId, toNat, how); };
   var killNation = E.killNation;
@@ -158,7 +181,9 @@
     sources.forEach(function (src) {
       if (!G.nations[id].alive) return;
       var pl = S.place(src); if (pl.owner !== id) return;
-      var ships = S.movableShips(pl), mine = power(ships); if (!mine) return;
+      var ships = S.movableShips(pl), hl = S.health(pl), mine = power(ships) * hl / 100; if (!mine) return;
+      if (!MZ.isSea(src) && hl < 60) return;                           // erst reparieren
+      if (MZ.isSea(src) && hl < 50) { var dock = S.reach(src, id).filter(function (t) { return !MZ.isSea(t); })[0]; if (dock) { S.moveNat(id, src, dock, ships); return; } }
       var reach = S.reach(src, id);
       // 1. Angreifen: schwächere feindliche Flotte in Reichweite
       var best = null;
@@ -206,6 +231,7 @@
     MZ.AI.month = function () {
       var G0 = MZ.G, ag0 = MZ.AI.aggression();
       Object.keys(G0.nations).forEach(function (id) { if (G0.nations[id].alive && !MZ.isHumanNat(id)) S.aiBuild(id, ag0); });
+      Object.keys(G0.nations).forEach(function (id) { if (G0.nations[id].alive && !MZ.isHumanNat(id)) S.repair(id); });
       aiMonth();
       var G = MZ.G, agg = MZ.AI.aggression();
       Object.keys(G.nations).forEach(function (id) { if (G.nations[id].alive && !MZ.isHumanNat(id) && !(G.nations[id].chaos > G.turn)) S.aiNation(id, agg); });

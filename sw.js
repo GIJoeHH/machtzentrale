@@ -1,5 +1,5 @@
 /* MACHTZENTRALE – Service Worker für den Offline-Betrieb (automatisch erzeugt von web/deploy.sh, nicht von Hand ändern) */
-const VERSION = '58b4696114';
+const VERSION = 'cf429d00ef';
 const CACHE = 'mz-' + VERSION;
 const MEDIA_CACHE = 'mz-media';
 const CORE = [

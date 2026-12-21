@@ -1,6 +1,6 @@
 /* MACHTZENTRALE – feste Spieldaten: Einheiten, Rollen, Modi, Minister, Forschung */
 
-// Einheiten. cost = Kaufpreis (Mrd.), Unterhalt 3 % je Monat. air = fliegt, sea = nur Wasser
+// Einheiten. cost = Kaufpreis (Mrd.), Sold 2 % je Monat (die ersten 3 Einheiten je Region frei). air = fliegt, sea = nur Wasser
 MZ.UNITS = {
   inf:    { name: 'Infanterie',        hp: 10, atk: 4, def: 3, mv: 2, rng: 1, cost: 4,  img: 'inf',    desc: 'Billig, hält Städte und Wälder.' },
   panzer: { name: 'Kampfpanzer',       hp: 14, atk: 7, def: 6, mv: 3, rng: 1, cost: 12, img: 'panzer', desc: 'Stark gegen Infanterie. Kommt nicht über Berge.' },

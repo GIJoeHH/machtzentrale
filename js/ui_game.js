@@ -238,6 +238,8 @@
     var h = '<div class="side-head">' + UI.flag(r.owner) + '<div><h3>' + esc(MZ.regName(rid)) + '</h3><small>' + esc(MZ.natName(r.owner)) + (MZ.nat(r.owner).capital === rid ? ' · ★ Hauptstadt' : '') + (r.owner !== r.nat ? ' · besetzt (urspr. ' + esc(MZ.natShort(r.nat)) + ')' : '') + '</small></div><button class="xbtn" data-act="desel">✕</button></div>';
     h += '<div class="kv"><span>Gelände</span><b>' + ({ flach: 'Flachland', wald: 'Wald', berg: 'Gebirge', wueste: 'Wüste', schnee: 'Eis & Schnee' }[m.terrain] || m.terrain) + (m.coast ? ' · Küste' : '') + '</b></div>';
     h += '<div class="kv"><span>Wirtschaft</span><b>' + MZ.fmt(E.regionIncome(r)) + '/Monat' + (r.dev ? ' · Ausbau ' + r.dev + '/5' : '') + '</b></div>';
+    if (own && r.owner !== r.nat && E.integration(r) < 1) h += '<div class="kv"><span>Eingliederung</span><b>' + Math.round(E.integration(r) * 100) + ' % – Einnahmen steigen</b></div>';
+    if (own && MZ.ucount(r.units)) h += '<div class="kv"><span>Sold</span><b>' + (E.regionUpkeep(r) > 0.005 ? MZ.fmt(E.regionUpkeep(r)) + '/Monat' : 'frei') + ' <small class="muted">(' + E.FREE_GARRISON + ' Einheiten frei)</small></b></div>';
     if (r.hub) h += '<div class="kv"><span>Flugfeld</span><b>✈️ Luftverlade-Hub</b></div>';
     if (MZ.Sea && MZ.Sea.blockaded(rid)) h += '<div class="kv warn"><span>⚓ Seeblockade</span><b>Einnahmen −' + Math.round((1 - MZ.Sea.BLOCKADE) * 100) + ' %</b></div>';
     if (MZ.Sea && own && MZ.Sea.health(r) < 100) h += '<div class="kv"><span>🔧 Schiffe in der Werft</span><b>' + MZ.Sea.health(r) + ' % – nächsten Monat besser</b></div>';
@@ -248,6 +250,7 @@
       h += '<div class="side-btns">' +
         '<button class="btn primary" data-act="move"' + (movableCnt ? '' : ' disabled') + '>🚚 Verlegen / Angreifen</button>' +
         '<button class="btn" data-act="recruit">🪖 Truppen ausheben</button>' +
+        (MZ.ucount(r.units) ? '<button class="btn" data-act="disband">🏳️ Einheiten entlassen</button>' : '') +
         (p.gphase ? '' : '<button class="btn" data-act="develop">🏗️ Ausbauen <small>' + MZ.fmt(E.developCost(r)) + ' · 1 AP</small></button>') +
         ((r.units.rakete || 0) > 0 ? '<button class="btn" data-act="missile">🚀 Raketen abfeuern <small>' + r.units.rakete + ' im Lager</small></button>' : '') +
         (E.movable(r, 'bomber') > 0 ? '<button class="btn" data-act="bomb">💣 Bombardieren <small>' + E.movable(r, 'bomber') + ' Bomber</small></button>' : '') +
@@ -314,7 +317,7 @@
     var gn = MZ.nat(p.nat);
     if (p.gphase) return p.v.elite >= 65 && p.v.volk >= 25 ? 'Die Truppe steht hinter dir. Jetzt im Bunker die Machtübernahme starten!' : 'Besuche im Bunker die Kasernen („Truppe umwerben“), bis das Militär bei 65 steht. Dann gehört das Land dir.';
     if (p.v.volk < 35) return 'Das Volk murrt! Ein Volksfest oder eine Propaganda-Kampagne würde helfen.';
-    if (gn.money < 5) return 'Die Kasse ist fast leer. Handelsverträge und niedrigere Truppenzahlen helfen – oder Steuern hoch.';
+    if (gn.money < 5) return 'Die Kasse ist fast leer. Handelsverträge helfen, Steuern hoch – oder Truppen entlassen (Region antippen → 🏳️).';
     if (p.mode !== 'junior' && p.v.elite < 35) return 'Die Elite ist unzufrieden. Beschenke sie, bevor jemand auf dumme Gedanken kommt.';
     if (MZ.G.pendingAttacks.some(function (a) { return a.target === p.nat; })) return 'Feindliche Truppen marschieren auf uns zu! Verstärke die Grenze.';
     var wars = MZ.enemiesOf(p.nat);
@@ -334,6 +337,7 @@
     if (act === 'desel') { clearSel(); return; }
     if (act === 'move') { startMove(rid); return; }
     if (act === 'recruit') { Game.recruit(rid); return; }
+    if (act === 'disband') { Game.disband(rid); return; }
     if (act === 'develop') { show(E.develop(p, rid)); return; }
     if (act === 'pacify') { show(E.pacify(p, rid)); return; }
     if (act === 'hub') { var hr = MZ.Air.buildHub(p, rid); if (!hr.ok) { show(hr); return; } MZ.MapUI.dirty(); Game.refresh();
@@ -505,7 +509,7 @@
       return false;
     } }] });
     function bind() {
-      $$('[data-k]', m.box).forEach(function (btn) { btn.onclick = function () { var k = btn.dataset.k, d = +btn.dataset.d; sel[k] = MZ.clamp((sel[k] || 0) + (d === 99 ? 99 : d), 0, E.movable(a, k)); $('.modal-body', m.box).innerHTML = body(); bind(); }; });
+      $$('[data-k]', m.box).forEach(function (btn) { btn.onclick = function () { var k = btn.dataset.k, d = +btn.dataset.d; sel[k] = MZ.clamp((sel[k] || 0) + (d === 99 ? 1e9 : d), 0, E.movable(a, k)); $('.modal-body', m.box).innerHTML = body(); bind(); }; });
     }
     bind();
   };
@@ -531,7 +535,7 @@
       return false;
     } }] });
     function bind() {
-      $$('[data-k]', m.box).forEach(function (btn) { btn.onclick = function () { var k = btn.dataset.k, d = +btn.dataset.d; sel[k] = MZ.clamp((sel[k] || 0) + (d === 99 ? 99 : d), 0, avail[k]); $('.modal-body', m.box).innerHTML = body(); bind(); }; });
+      $$('[data-k]', m.box).forEach(function (btn) { btn.onclick = function () { var k = btn.dataset.k, d = +btn.dataset.d; sel[k] = MZ.clamp((sel[k] || 0) + (d === 99 ? 1e9 : d), 0, avail[k]); $('.modal-body', m.box).innerHTML = body(); bind(); }; });
     }
     bind();
   };
@@ -593,7 +597,7 @@
     function total() { var s = 0; for (var k in cnt) s += cnt[k] * E.unitCost(p, k); return Math.round(s * 10) / 10; }
     function body() {
       var gn = MZ.nat(p.nat);
-      return '<p>In <b>' + esc(MZ.regName(rid)) + '</b> · Kasse ' + MZ.fmt(gn.money) + ' · Unterhalt 2 % des Preises pro Monat</p><div class="recruit">' +
+      return '<p>In <b>' + esc(MZ.regName(rid)) + '</b> · Kasse ' + MZ.fmt(gn.money) + ' · Sold 2 % des Preises pro Monat, die ersten ' + E.FREE_GARRISON + ' Einheiten je Region sind frei</p><div class="recruit">' +
         MZ.UNIT_ORDER.map(function (k) {
           var d = MZ.UNITS[k], locked = d.tech && !E.hasTech(p, d.tech), nosea = d.sea && !MZ.MAP.regions[rid].coast, nocity = d.city && !E.isCity(rid);
           if (d.tech && locked && p.mode === 'junior' && k === 'laser') return '';
@@ -609,6 +613,30 @@
       return false;
     } }] });
     function bind() { $$('[data-k]', m.box).forEach(function (b) { b.onclick = function () { var k = b.dataset.k; cnt[k] = Math.max(0, (cnt[k] || 0) + (+b.dataset.d)); if (total() > MZ.nat(p.nat).money) { cnt[k]--; UI.toast('Dafür reicht das Geld nicht.', 'warn'); } $('.modal-body', m.box).innerHTML = body(); bind(); }; }); }
+    bind();
+  };
+
+  // Einheiten entlassen
+  Game.disband = function (rid) {
+    var p = P(), r = MZ.reg(rid), sel = {};
+    var types = MZ.UNIT_ORDER.filter(function (k) { return (r.units[k] || 0) > 0; });
+    function saving() {
+      var u = MZ.clone(r.units); MZ.addUnits(u, sel, -1);
+      return Math.max(0, (E.unitsUpkeep(r.units, E.freeGarrison(p.nat)) - E.unitsUpkeep(u, E.freeGarrison(p.nat))) * E.upkeepFactor(p.nat));
+    }
+    function body() {
+      var n = MZ.ucount(sel);
+      return '<p>In <b>' + esc(MZ.regName(rid)) + '</b> nach Hause schicken. Die Ausrüstung wird verkauft: du bekommst ' + Math.round(E.DISBAND_REFUND * 100) + ' % des Kaufpreises zurück (Infanterie bringt nichts ein), und der Sold fällt weg.</p>' +
+        '<div class="picker">' + types.map(function (k) { return '<div class="pick-row">' + UI.unitImg(k) + '<span>' + MZ.UNITS[k].name + '</span><button class="btn small" data-d="-1" data-k="' + k + '">−</button><b>' + (sel[k] || 0) + ' / ' + r.units[k] + '</b><button class="btn small" data-d="1" data-k="' + k + '">+</button><button class="btn small" data-d="99" data-k="' + k + '">alle</button></div>'; }).join('') + '</div>' +
+        (n ? '<p class="rtotal">Erlös: <b>+' + MZ.fmt(E.disbandRefund(sel)) + '</b> · Sold gespart: <b>' + MZ.fmt(saving()) + '/Monat</b></p>' : '<p class="muted small">Die ersten ' + E.FREE_GARRISON + ' Einheiten jeder Region kosten keinen Sold – entlassen lohnt sich vor allem bei großen Armeen.</p>');
+    }
+    var m = UI.modal({ title: '🏳️ Einheiten entlassen', body: body(), buttons: [{ label: 'Abbrechen' }, { label: 'Entlassen', cls: 'primary', onClick: function () {
+      var units = {}; for (var k in sel) if (sel[k] > 0) units[k] = sel[k];
+      var res = E.disband(p, rid, units);
+      if (!res.ok) { UI.toast(esc(res.msg), 'bad'); return true; }
+      MZ.Save.autosave(); show(res); return false;
+    } }] });
+    function bind() { $$('[data-k]', m.box).forEach(function (b) { b.onclick = function () { var k = b.dataset.k, d = +b.dataset.d; sel[k] = MZ.clamp((sel[k] || 0) + (d === 99 ? 1e9 : d), 0, r.units[k] || 0); $('.modal-body', m.box).innerHTML = body(); bind(); }; }); }
     bind();
   };
 

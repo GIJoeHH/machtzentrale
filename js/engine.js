@@ -187,9 +187,16 @@
   // ---------- Wirtschaft ----------
   E.minister = function (p, key) { for (var i = 0; i < p.ministers.length; i++) if (p.ministers[i].key === key) return p.ministers[i]; return null; };
   function minBonus(p, key) { if (!p) return 0; var m = E.minister(p, key); return m ? (m.loy - 50) / 250 : 0; } // −0,2 … +0,2
+  // Eroberte Regionen bringen anfangs 60 %, nach E.INTEGRATE Monaten (ohne große Unruhen) die vollen Einnahmen
+  E.INTEGRATE = 12;
+  E.integration = function (r) {
+    if (r.owner === r.nat) return 1;
+    if (r.conq === undefined || r.conq === null || !MZ.G) return 0;
+    return MZ.clamp((MZ.G.turn - r.conq) / E.INTEGRATE, 0, 1);
+  };
   E.regionIncome = function (r) {
     var v = r.val * (1 + 0.12 * r.dev) / 4;
-    if (r.owner !== r.nat) v *= 0.6;
+    if (r.owner !== r.nat) v *= 0.6 + 0.4 * E.integration(r);
     if (r.unrest > 50) v *= 0.5;
     return v;
   };
@@ -200,11 +207,53 @@
     MZ.G.trade.forEach(function (k) { var x = k.split('|'); var o = x[0] === natId ? x[1] : x[1] === natId ? x[0] : null; if (o && MZ.nat(o).alive) inc += 1 + MZ.nat(o).bip * 0.01; });
     return inc;
   };
-  E.upkeep = function (natId) {
-    var p = MZ.playerOfNat(natId), s = 0;
-    MZ.natRegions(natId).forEach(function (r) { for (var k in r.units) s += r.units[k] * MZ.UNITS[k].cost * 0.02; });
-    if (p) s *= (1 - minBonus(p, 'vert') * 0.5);
+  // Sold: 2 % des Kaufpreises pro Monat. Die ersten E.FREE_GARRISON Einheiten jeder Region (die billigsten) sind Heimatschutz und kosten nichts.
+  E.UPKEEP = 0.02; E.FREE_GARRISON = 3;
+  E.upkeepFactor = function (natId) { var p = MZ.playerOfNat(natId); return p ? 1 - minBonus(p, 'vert') * 0.5 : 1; };
+  E.freeGarrison = function (natId) { return MZ.playerOfNat(natId) ? E.FREE_GARRISON : 0; };
+  E.unitsUpkeep = function (units, free) {
+    var left = free || 0, s = 0;
+    Object.keys(units).sort(function (a, b) { return MZ.UNITS[a].cost - MZ.UNITS[b].cost; }).forEach(function (k) {
+      var n = units[k] || 0, f = Math.min(n, left); left -= f; s += (n - f) * MZ.UNITS[k].cost * E.UPKEEP;
+    });
     return s;
+  };
+  E.regionUpkeep = function (r) { return E.unitsUpkeep(r.units, E.freeGarrison(r.owner)) * E.upkeepFactor(r.owner); };
+  E.upkeep = function (natId) {
+    var free = E.freeGarrison(natId), s = 0;
+    MZ.natRegions(natId).forEach(function (r) { s += E.unitsUpkeep(r.units, free); });
+    return s * E.upkeepFactor(natId);
+  };
+  // Einheiten entlassen: Ausrüstung wird verkauft (E.DISBAND_REFUND des Kaufpreises zurück), der Sold entfällt sofort
+  E.DISBAND_REFUND = 0.25;
+  // Infanterie hat keine verkaufbare Ausrüstung (sonst Gelddruckmaschine mit Wehrpflicht)
+  E.disbandRefund = function (units) { var s = 0; for (var k in units) if (k !== 'inf') s += (units[k] || 0) * MZ.UNITS[k].cost * E.DISBAND_REFUND; return Math.round(s * 10) / 10; };
+  E.disband = function (p, rid, units) {
+    var r = MZ.reg(rid), n = 0;
+    if (!r || r.owner !== p.nat) return fail('Entlassen kannst du nur Truppen in eigenen Regionen.');
+    for (var k in units) { if ((units[k] || 0) < 0 || (units[k] || 0) > (r.units[k] || 0)) return fail('So viele ' + MZ.UNITS[k].name + ' stehen dort nicht.'); n += units[k] || 0; }
+    if (!n) return fail('Keine Einheiten ausgewählt.');
+    var before = E.upkeep(p.nat), refund = E.disbandRefund(units);
+    MZ.addUnits(r.units, units, -1);
+    for (k in units) { if (r.moved[k]) r.moved[k] = Math.min(r.moved[k], r.units[k] || 0); if (!r.units[k]) { delete r.units[k]; delete r.moved[k]; } }
+    MZ.nat(p.nat).money += refund;
+    var saved = before - E.upkeep(p.nat);
+    return ok(n + ' Einheit' + (n > 1 ? 'en' : '') + ' in ' + MZ.regName(rid) + ' entlassen. Ausrüstung verkauft: +' + MZ.fmt(refund) + (saved > 0.005 ? ', Sold spart ' + MZ.fmt(saved) + ' pro Monat.' : '.'), { refund: refund, saved: saved });
+  };
+  // Pleite: Statt sofort zu verlieren, laufen unbezahlte Soldaten davon – zuerst die billigsten, aus den größten Stapeln
+  E.desert = function (p) {
+    var natId = p.nat, inc = E.income(natId), target = Math.max(1, inc * 0.15), gone = 0, guard = 0;
+    var free = E.freeGarrison(natId);
+    while (inc - E.upkeep(natId) < target && guard++ < 5000) {
+      var regs = MZ.natRegions(natId).filter(function (r) { return MZ.ucount(r.units) > free; });
+      if (!regs.length) break;
+      var r = regs.reduce(function (m, x) { return MZ.ucount(x.units) > MZ.ucount(m.units) ? x : m; }, regs[0]);
+      var k = Object.keys(r.units).filter(function (t) { return r.units[t] > 0 && !MZ.UNITS[t].orbit; }).sort(function (a, b) { return MZ.UNITS[a].cost - MZ.UNITS[b].cost; })[0];
+      if (!k) break;
+      var o = {}; o[k] = 1; MZ.addUnits(r.units, o, -1); if (r.moved[k]) r.moved[k] = Math.min(r.moved[k], r.units[k] || 0); if (!r.units[k]) delete r.units[k];
+      gone++;
+    }
+    return gone;
   };
   E.unitCost = function (p, type) {
     var c = MZ.UNITS[type].cost * (1 - minBonus(p, 'vert'));
@@ -454,7 +503,7 @@
   };
   E.capture = function (rid, newOwner, oldOwner) {
     var G = MZ.G, r = MZ.reg(rid), gOld = MZ.nat(oldOwner);
-    r.owner = newOwner; r.dev = Math.max(0, r.dev - 1);
+    r.owner = newOwner; r.dev = Math.max(0, r.dev - 1); r.conq = MZ.G.turn;
     var ownerP = MZ.playerOfNat(newOwner);
     if (ownerP && newOwner !== oldOwner) E.vadd(ownerP, 'ansehen', -2);
     if (gOld.capital === rid) {
@@ -462,7 +511,7 @@
       var rest = MZ.natRegions(oldOwner);
       if (!oldP && G.length !== 'regionen') {
         // KI-Staat kapituliert beim Fall der Hauptstadt
-        rest.forEach(function (x) { x.owner = newOwner; x.unrest = 40; var o = {}; for (var k in x.units) { var n = Math.floor(x.units[k] / 2); if (n) o[k] = n; } x.units = o; });
+        rest.forEach(function (x) { x.owner = newOwner; x.unrest = 40; x.conq = G.turn; var o = {}; for (var k in x.units) { var n = Math.floor(x.units[k] / 2); if (n) o[k] = n; } x.units = o; });
         E.killNation(oldOwner, newOwner);
         newsAll('🏳️ ' + MZ.natName(oldOwner) + ' kapituliert! Das ganze Land fällt an ' + MZ.natName(newOwner) + '.', 'big');
       } else if (rest.length && !oldP) {
@@ -489,7 +538,7 @@
     if (p) E.lose(p, 'erobert', by);
   };
   E.annex = function (natId, toNat, how) {
-    MZ.natRegions(natId).forEach(function (r) { r.owner = toNat; r.unrest = how === 'putsch' ? 30 : 10; });
+    MZ.natRegions(natId).forEach(function (r) { r.owner = toNat; r.unrest = how === 'putsch' ? 30 : 10; r.conq = MZ.G.turn; });
     MZ.G.regions.forEach(function (r) { if (r.nat === natId && r.owner === toNat) r.moved = MZ.clone(r.units); });
     E.killNation(natId, toNat);
   };
@@ -677,6 +726,9 @@
     });
     // Unruhen in eroberten Gebieten
     G.regions.forEach(function (r) {
+      if (r.owner !== r.nat && (r.conq === undefined || r.conq === null)) r.conq = G.turn;
+      // große Unruhen halten die Eingliederung auf
+      if (r.owner !== r.nat && r.unrest > 50 && r.conq !== undefined) r.conq = Math.min(G.turn, r.conq + 1);
       if (r.unrest > 0) {
         var garrison = MZ.ucount(r.units);
         r.unrest = Math.max(0, r.unrest - 3 - Math.min(6, garrison));
@@ -710,7 +762,11 @@
       // Beziehungen nach Ansehen
       Object.keys(G.nations).forEach(function (o) { if (o !== p.nat && G.nations[o].alive && !MZ.isHumanNat(o)) MZ.addRel(p.nat, o, (p.v.ansehen - 50) / 100); });
       // Bankrott
-      if (gn.money < -20) { p.broke++; if (p.broke >= (p.mode === 'junior' ? 6 : 3)) E.lose(p, 'bankrott'); else news(p, '💸 Die Staatskasse ist leer! Noch ' + ((p.mode === 'junior' ? 6 : 3) - p.broke) + ' Monat(e) bis zum Bankrott.', 'bad'); } else p.broke = 0;
+      if (gn.money < -20) {
+        var gone = E.desert(p);
+        if (gone) news(p, '💸 Kein Geld für den Sold: ' + gone + ' Einheit' + (gone > 1 ? 'en sind' : ' ist') + ' nach Hause gegangen. Tipp: Entlasse Truppen selbst, bevor sie davonlaufen.', 'bad');
+      }
+      if (gn.money < -20) { p.broke++; if (p.broke >= (p.mode === 'junior' ? 6 : 3) && E.income(p.nat) - E.upkeep(p.nat) <= 0) E.lose(p, 'bankrott'); else if (p.broke >= (p.mode === 'junior' ? 6 : 3)) news(p, '💸 Die Staatskasse ist tief im Minus, aber es kommt wieder Geld herein. Spare, bis sie sich erholt hat.', 'bad'); else news(p, '💸 Die Staatskasse ist leer! Noch ' + ((p.mode === 'junior' ? 6 : 3) - p.broke) + ' Monat(e) bis zum Bankrott.', 'bad'); } else p.broke = 0;
       if (!p.out && p.v.volk <= 0) E.lose(p, 'revolution');
       if (!p.out && p.mode !== 'junior' && p.v.elite <= 0) E.lose(p, 'putsch');
       if (!p.out && E.shareOfWorld(p.nat) >= E.winShare() - 1e-9) E.win(p, 'welt');

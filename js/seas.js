@@ -142,10 +142,8 @@
   var upkeep = E.upkeep;
   E.upkeep = function (natId) {
     var s = 0; S.fleetsOf(natId).forEach(function (z) { for (var k in z.units) s += z.units[k] * MZ.UNITS[k].cost * 0.02; });
-    var base = upkeep(natId), raw = rawUpkeep(natId);
-    return base + s * (raw > 0 ? base / raw : 1);   // gleicher Rabatt (Verteidigungsminister) wie an Land
+    return upkeep(natId) + s * E.upkeepFactor(natId);   // gleicher Rabatt (Verteidigungsminister) wie an Land
   };
-  function rawUpkeep(natId) { var s = 0; MZ.natRegions(natId).forEach(function (r) { for (var k in r.units) s += r.units[k] * MZ.UNITS[k].cost * 0.02; }); return s; }
   var natPower = MZ.natPower;
   MZ.natPower = function (natId) { return natPower(natId) + MZ.sum(S.fleetsOf(natId), function (z) { return MZ.upower(z.units); }); };
   var startPlayerTurn = E.startPlayerTurn;

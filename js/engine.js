@@ -293,6 +293,25 @@
     E.vadd(p, 'elite', -20); E.vadd(p, 'volk', -10);
     return fail('Der Putsch scheitert: Ein Oberst hat geplaudert. Elite −20, Volk −10. Versuch es später noch einmal.');
   };
+  // ---------- Wehrpflicht: alle 2 Monate +1 Infanterie in jeder Stadt (bis 10 Einheiten), kostet etwas Zustimmung ----------
+  E.DRAFT = { every: 2, max: 10, volk: 1 };
+  E.setDraft = function (p, on) {
+    if (p.gphase) return fail('Über die Wehrpflicht entscheidet noch die Regierung.');
+    on = !!on; if (!!p.draft === on) return ok(on ? 'Die Wehrpflicht gilt bereits.' : 'Es gibt keine Wehrpflicht.');
+    p.draft = on; p.draftSince = MZ.G.turn;
+    E.vadd(p, 'volk', on ? -3 : 2);
+    return ok(on ? 'Die Wehrpflicht ist eingeführt: Alle 2 Monate rückt in jeder Stadt eine Infanterie-Einheit ein (bis 10 Einheiten). Das Volk murrt ein wenig.' : 'Die Wehrpflicht ist abgeschafft. Die jungen Leute jubeln.');
+  };
+  E.draftCities = function (p) { return MZ.natRegions(p.nat).filter(function (r) { return E.isCity(r.id) && r.unrest <= 50; }); };
+  E.draftMonth = function (p) {
+    if (!p.draft || p.gphase) return 0;
+    E.vadd(p, 'volk', -E.DRAFT.volk * (p.mode === 'junior' ? 0.5 : 1));
+    if ((MZ.G.turn - (p.draftSince || 0)) % E.DRAFT.every !== E.DRAFT.every - 1) return 0;
+    var n = 0;
+    E.draftCities(p).forEach(function (r) { if (MZ.ucount(r.units) < E.DRAFT.max) { MZ.addUnits(r.units, { inf: 1 }); n++; } });
+    if (n) news(p, '🎖️ Wehrpflicht: ' + n + ' neue Infanterie-Einheit' + (n > 1 ? 'en' : '') + ' in deinen Städten.', 'good');
+    return n;
+  };
   E.setTax = function (p, lvl) { if (p.gphase) return fail('Steuern bestimmt noch die Regierung.'); p.tax = lvl; return ok('Steuersatz: ' + MZ.TAX[lvl].name); };
 
   E.addResearch = function (p, pts) {
@@ -676,6 +695,7 @@
       if (p.out) return;
       var gn = MZ.nat(p.nat);
       E.vadd(p, 'geheim', 3 + minBonus(p, 'geheim') * 10 + (p.role === 'general' ? 1 : 0));
+      E.draftMonth(p);
       var wars = MZ.enemiesOf(p.nat).length;
       var dv = MZ.TAX[p.tax].volk - wars * (p.mode === 'junior' ? 0.5 : 1.2) + (50 - p.v.volk) / 25 + minBonus(p, 'innen') * 5;
       if (gn.money < 0) dv -= 2;

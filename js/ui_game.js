@@ -632,6 +632,11 @@
     h += '</div></div><div><h3>Steuern</h3>';
     if (p.gphase) h += '<p class="muted">Bestimmt noch die Regierung.</p>';
     else h += '<div class="seg" id="tax">' + Object.keys(MZ.TAX).map(function (k) { return '<button class="' + (p.tax === k ? 'on' : '') + '" data-tax="' + k + '">' + MZ.TAX[k].name + '</button>'; }).join('') + '</div><p class="muted">Niedrig: weniger Geld, das Volk freut sich. Hoch: volle Kasse, das Volk murrt.</p>';
+    if (!p.gphase) {
+      var dc = E.draftCities(p).length;
+      h += '<h3>🎖️ Wehrpflicht</h3><div class="seg" id="draft"><button class="' + (p.draft ? '' : 'on') + '" data-draft="0">Aus</button><button class="' + (p.draft ? 'on' : '') + '" data-draft="1">An</button></div>' +
+        '<p class="muted">Alle ' + E.DRAFT.every + ' Monate rückt in jeder Stadt (Hauptstadt und ausgebaute Regionen, jetzt ' + dc + ') eine Infanterie-Einheit ein – bis dort ' + E.DRAFT.max + ' Einheiten stehen. Kostet jeden Monat etwas Zustimmung im Volk (−' + (p.mode === 'junior' ? E.DRAFT.volk / 2 : E.DRAFT.volk) + ').</p>';
+    }
     h += '<h3>Deine Werte</h3>' + vals(p).map(function (v) { return '<div class="vrow"><span>' + v.icon + ' ' + v.name + '</span>' + UI.bar(p.v[v.k], v.max || 100, v.col) + '<b>' + Math.round(p.v[v.k]) + '</b></div>'; }).join('') +
       '<p class="muted small">👥 Volk 0 → Revolution · ' + (p.mode !== 'junior' ? '🎩 Elite 0 → Putsch · ' : '') + 'Kasse lange im Minus → Bankrott' + (p.role === 'kanzler' ? ' · Alle 4 Jahre Wahlen' : '') + '</p></div></div>';
     return h;
@@ -643,6 +648,7 @@
       if (res.coup) { UI.closeAllModals(); Game.refresh(); UI.modal({ cls: 'evresult', body: '<div class="ev-img" style="background-image:url(' + UI.img('events/ev_putsch') + ')"></div><h2>Machtübernahme!</h2><p>' + esc(res.msg) + '</p>', buttons: [{ label: 'Jetzt regiere ich!', cls: 'primary' }] }); return; }
       Game.refresh(); rerender();
     }; });
+    $$('[data-draft]', box).forEach(function (b) { b.onclick = function () { var r = E.setDraft(p, b.dataset.draft === '1'); UI.toast(esc(r.msg), r.ok ? 'good' : 'bad'); MZ.Save.autosave(); Game.refresh(); rerender(); }; });
     $$('[data-tax]', box).forEach(function (b) { b.onclick = function () { E.setTax(p, b.dataset.tax); Game.refresh(); rerender(); }; });
   };
   ROOMS.kabinett = function (p) {

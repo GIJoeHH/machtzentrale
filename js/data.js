@@ -80,7 +80,7 @@ MZ.diff = function (p) { return MZ.DIFF[(p && p.diff) || 'normal'] || MZ.DIFF.no
 // Spiellänge: Wie wird erobert?
 MZ.LENGTHS = {
   normal: { name: 'Schnell', icon: '⚡', desc: 'Fällt die Hauptstadt, kapituliert ein Computerland komplett.' },
-  regionen: { name: 'Lang', icon: '🗺️', desc: 'Keine Kapitulation: Jede Region muss einzeln erobert werden.' }
+  regionen: { name: 'Lang', icon: '🗺️', desc: 'Fällt die Hauptstadt, geht der Krieg weiter: Regionen einzeln erobern oder die Kapitulation aushandeln.' }
 };
 MZ.WIN_OPTS = [{ v: 0.75, name: '75 %' }, { v: 0.9, name: '90 %' }, { v: 1, name: 'Ganze Welt' }];
 // Heutiges Datum (für Geburtstage; in Tests austauschbar)

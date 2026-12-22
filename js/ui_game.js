@@ -61,6 +61,7 @@
     else if (card.type === 'proposal') Game.proposalCard(p, card, done);
     else if (card.type === 'attentat') Game.attentatCard(p, card, done);
     else if (card.type === 'gift') Game.giftCard(p, card, done);
+    else if (card.type === 'grenze') Game.grenzCard(p, card, done);
     else done();
   };
   Game.afterOut = function () {
@@ -187,7 +188,8 @@
     var finish = function () { MZ.MapUI.dirty(); MZ.MapUI.draw(); Game.refresh(); if (done) done(); };
     UI.modal({ cls: 'evresult battle-res ' + (won ? 'won' : 'lost'), body: '<div class="br-fx" style="background-image:url(' + UI.img('fx/fx_explosion') + ')"></div><h1>' + (won ? 'SIEG!' : 'NIEDERLAGE') + '</h1><p>' + esc(MZ.regName(bt.to)) + ': ' +
       (res.winner === 'att' ? (bt.sea ? 'jetzt beherrscht von ' : 'erobert von ') + esc(MZ.natName(bt.attNat)) : 'gehalten von ' + esc(MZ.natName(bt.defNat))) + ' (' + res.rounds + ' Runden)</p>' + faces +
-      '<div class="armies"><div><h4>Übrig: Angreifer</h4>' + unitList(res.attLeft) + '</div><div><h4>Übrig: Verteidiger</h4>' + unitList(res.winner === 'att' ? {} : res.defLeft) + '</div></div>',
+      '<div class="armies"><div><h4>Übrig: Angreifer</h4>' + unitList(res.attLeft) + '</div><div><h4>Übrig: Verteidiger</h4>' + unitList(res.winner === 'att' ? {} : res.defLeft) + '</div></div>' +
+      (won && attWon && MZ.nat(bt.defNat).alive && !MZ.Krise.check(p, bt.defNat) ? '<p class="hint">🏳️ ' + esc(MZ.natShort(bt.defNat)) + ' wankt! Du kannst jetzt die Kapitulation fordern (Region antippen oder Diplomatie).</p>' : ''),
       buttons: [{ label: 'Weiter', cls: 'primary' }], onClose: function () { if (capit) Game.capitulation(capit, bt.attNat, finish); else finish(); } });
   };
   // Ein KI-Staat gibt auf: großes Fenster mit dem besiegten Staatschef
@@ -268,7 +270,8 @@
       var rel = MZ.rel(p.nat, r.owner), hp = MZ.playerOfNat(r.owner);
       h += '<div class="side-nat">' + (hp ? UI.playerFace(hp, 'md') : UI.leaderFace(r.owner, rel < -40 ? 2 : rel > 40 ? 1 : 0, 'md')) + '<div><b>' + esc(hp ? hp.name : MZ.MAP_NAT[r.owner].leader) + '</b>' +
         '<small style="color:' + UI.relColor(rel) + '">' + UI.relWord(rel) + ' (' + Math.round(rel) + ')</small>' + tags(p.nat, r.owner) + '</div></div>';
-      h += '<div class="side-btns"><button class="btn" data-act="diplo" data-nat="' + r.owner + '">🤝 Diplomatie</button>' + (p.mode !== 'junior' || true ? '<button class="btn" data-act="spy" data-nat="' + r.owner + '">🕵️ Geheimdienst</button>' : '') + '</div>';
+      h += '<div class="side-btns"><button class="btn" data-act="diplo" data-nat="' + r.owner + '">🤝 Diplomatie</button>' + (p.mode !== 'junior' || true ? '<button class="btn" data-act="spy" data-nat="' + r.owner + '">🕵️ Geheimdienst</button>' : '') +
+        (!hp && !MZ.Krise.check(p, r.owner) ? '<button class="btn gold" data-act="kapit" data-nat="' + r.owner + '">🏳️ Kapitulation fordern <small>1 AP</small></button>' : '') + '</div>';
     }
     el.innerHTML = h;
     bindSide(el);
@@ -346,6 +349,7 @@
     if (act === 'missile') { startMissile(rid); return; }
     if (act === 'diplo') { Game.room('diplo', nat); return; }
     if (act === 'spy') { Game.room('geheim', nat); return; }
+    if (act === 'kapit') { MZ.Krise.open(P(), nat); return; }
   }
   function show(res) { UI.toast(esc(res.msg), res.ok ? 'good' : 'bad'); MZ.MapUI.dirty(); Game.refresh(); }
   Game.show = show;
@@ -745,7 +749,7 @@
       if ((k === 'frieden') !== MZ.atWar(p.nat, nat) && (k === 'frieden' || k === 'krieg')) { if (k === 'frieden') return ''; }
       if (k === 'krieg' && MZ.atWar(p.nat, nat)) return '';
       return '<button class="act' + (err ? ' dis' : '') + (k === 'krieg' ? ' danger' : '') + '" data-d="' + k + '"' + (err ? ' title="' + esc(err) + '"' : '') + '><span class="ai">' + a.icon + '</span><b>' + a.name + '</b><small>' + a.desc + '</small><em>' + (cost ? MZ.fmt(cost) + ' · ' : '') + '1 AP</em></button>';
-    }).join('') + '</div>' + (hp ? '' : armsBox(p, nat)) + '</div></div>';
+    }).join('') + '</div>' + (hp ? '' : MZ.Krise.box(p, nat) + (MZ.atWar(p.nat, nat) ? '' : armsBox(p, nat))) + '</div></div>';
     return h;
   };
 
@@ -768,7 +772,7 @@
       '<div class="kv"><span>Staaten</span><b>' + alive.length + '</b></div><div class="kv"><span>Militär der Welt</span><b>' + Math.round(total) + ' (du: ' + Math.round(MZ.natPower(p.nat)) + ')</b></div>' +
       '<div class="kv"><span>Im Krieg mit dir</span><b>' + MZ.enemiesOf(p.nat).length + '</b></div>' +
       (pledged ? '<div class="kv"><span>🕊️ Mit Abrüstungsversprechen</span><b>' + pledged + '</b></div>' : '') + '</div></div>' +
-      '<p class="muted">Hier verhandelst du mit allen auf einmal. Einzelne Länder wählst du links aus – dort kannst du Abrüstung fordern, bezahlen oder gemeinsam vereinbaren.</p>' + treatyBox(p) + '</div>';
+      '<p class="muted">Hier verhandelst du mit allen auf einmal. Einzelne Länder wählst du links aus – dort kannst du Abrüstung fordern, bezahlen oder gemeinsam vereinbaren.</p>' + MZ.Krise.dealsBox(p) + treatyBox(p) + '</div>';
   }
   function treatyBox(p) {
     var t = Game.treatyPct || (Game.treatyPct = 0.25), err = E.treatyCheck(p, t);
@@ -780,6 +784,7 @@
   }
   ROOMS.diplo.bind = function (box, p, nat, rerender) {
     $$('[data-nat]', box).forEach(function (b) { b.onclick = function () { rerender(b.dataset.nat); }; });
+    MZ.Krise.bindBox(box, p, function () { rerender(nat); });
     $$('[data-apct]', box).forEach(function (b) { b.onclick = function () { Game.armsPct = +b.dataset.apct; rerender(nat); }; });
     $$('[data-arms]', box).forEach(function (b) { b.onclick = function () {
       var r = E.armsOffer(p, nat, Game.armsPct, b.dataset.arms);
@@ -810,7 +815,7 @@
         MZ.MapUI.dirty(); Game.refresh(); rerender(nat);
         if (res.annexed) { UI.closeAllModals(); Game.refresh(); }
       };
-      if (act === 'krieg') UI.confirm('Krieg erklären?', 'Krieg gegen ' + esc(MZ.natName(nat)) + '? Dein Ansehen sinkt stark, und deren Verbündete könnten mitmachen.', '⚔️ Krieg!', run);
+      if (act === 'krieg') UI.confirm('Krieg erklären?', 'Krieg gegen ' + esc(MZ.natName(nat)) + '? Dein Ansehen sinkt stark, und deren Verbündete könnten mitmachen.' + (MZ.Krise.info(p, nat) ? '</p><p class="small">' + MZ.Krise.STATES[MZ.Krise.state(p, nat)].icon + ' ' + MZ.Krise.STATES[MZ.Krise.state(p, nat)].d : ''), '⚔️ Krieg!', run);
       else run();
     }; });
   };

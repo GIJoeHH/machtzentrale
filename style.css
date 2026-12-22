@@ -440,3 +440,22 @@ table.world tr.me { background: rgba(217,164,65,.15); }
 .big-name { width: 100%; font-size: 1.2em; font-weight: 700; padding: .7em .9em; }
 .tb-name { cursor: pointer; }
 .tb-name i { font-style: normal; font-size: .75em; opacity: .55; }
+
+/* Krisendiplomatie: Kapitulationsgespräch, Zusagen, Einbestellung */
+.kap-top { display: flex; gap: 14px; align-items: center; margin: 12px 0 8px; }
+.kap-top > div:last-child { flex: 1; min-width: 0; }
+.kap-say { margin: 4px 0 0; font-size: 1.1em; font-weight: 600; }
+.kap-will { font-size: 1.05em; }
+.kap-item { display: grid; grid-template-columns: 40px 1fr; gap: 4px 10px; background: rgba(20,40,70,.65); border: 1px solid var(--line); border-radius: 10px; padding: 10px; margin: 8px 0; }
+.kap-item > div { min-width: 0; }
+.kap-item .ai { font-size: 1.8em; line-height: 1.1; }
+.kap-item p { margin: 3px 0; }
+.kap-item em { display: block; font-style: normal; font-weight: 600; margin-top: 4px; color: var(--good); }
+.kap-item.st1, .kap-item.st2 { border-color: var(--good); } .kap-item.st3 { border-color: var(--bad); opacity: .7; } .kap-item.st3 em { color: var(--bad); }
+.kap-eff { color: var(--gold); }
+.kap-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.kap-btns .btn { flex: 1 1 auto; min-height: 40px; }
+.kap-sign { display: block; width: 100%; margin: 12px 0 4px; }
+.kap .btn[disabled], .kap-box .btn[disabled] { opacity: .45; }
+.kap-deal { display: flex; gap: 10px; align-items: center; margin: 6px 0; } .kap-deal > div:not(.face) { flex: 1; min-width: 0; } .kap-deal small { display: block; color: var(--muted); }
+.kap-will b { white-space: nowrap; min-width: 3.4em; text-align: right; }
